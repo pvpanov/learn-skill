@@ -1,9 +1,38 @@
 <!doctype html><html><body>
 <div class="box" data-explain="T1">
-  <p data-role="why">You have three years of daily sales and want to know how well a forecasting model will do next quarter. Whether you split the rows for testing at random or by date decides whether the accuracy you report says anything about that question.</p>
-  <p data-role="example">Here is a concrete case. The data run from January 2023 to December 2025, about 1,100 days, and sales drift upward by roughly ten percent a year. A random 80/20 split puts about 220 test days scattered through all three years, so almost every test day has training days on both sides of it, usually the day before and the day after.</p>
-  <p>A model that partly memorises the local level of the series does very well on such a test day, because it can read the level off the neighbours it was trained on. That is interpolation. Next quarter has no neighbours after it: the model has to carry the trend past the last day it saw, which is extrapolation, so the random-split score measures an easier task than the one you care about. In the example, a model that simply averages the two neighbouring days would score excellently on the random split and could not forecast at all, because the neighbour on the far side of tomorrow does not exist yet.</p>
-  <p>A time-ordered split puts every test row after every training row: train on January 2023 to June 2025 and test on the last six months. Each test prediction is then made from the past only, which is exactly the situation of the real forecast. The score is usually worse than the random-split score, and the gap is information in itself: it shows how much of the apparent accuracy came from seeing the future's neighbours rather than from skill. The takeaway for your forecast: report the time-ordered score, and if you tune hyperparameters, tune them on a validation window that itself sits before the test window, so the test months are never seen during any choice you make.</p>
+  <p data-role="why">You have three years of daily sales and want to know how a forecasting model will do next quarter. Split the test rows at random, or by date? That decides whether the accuracy you report answers your question.</p>
+  <p data-role="example"><strong>Running example.</strong> January 2023 to December 2025: 1,096 days. Sales drift up by roughly ten percent a year. A random 80/20 split gives</p>
+  \[ 0.2 \times 1{,}096 \approx 220 \text{ test days, scattered over all three years.} \]
+  <figure>
+    <svg viewBox="0 0 460 150" role="img" aria-label="Two bars covering January 2023 to December 2025. Top: random split, test days scattered through the whole bar. Bottom: time-ordered split, test is the last six months only.">
+      <g font-size="12" fill="currentColor"><text x="60" y="18">Random split: 220 test days (1 tick = 10 days)</text><text x="60" y="88">Time-ordered split: test = July to December 2025 (184 days)</text></g>
+      <rect x="60" y="26" width="360" height="26" fill="none" stroke="currentColor" stroke-width="1"/>
+      <g stroke="currentColor" stroke-width="3"><line x1="75" y1="27" x2="75" y2="51"/><line x1="79" y1="27" x2="79" y2="51"/><line x1="83" y1="27" x2="83" y2="51"/><line x1="87" y1="27" x2="87" y2="51"/><line x1="94" y1="27" x2="94" y2="51"/><line x1="106" y1="27" x2="106" y2="51"/><line x1="116" y1="27" x2="116" y2="51"/><line x1="141" y1="27" x2="141" y2="51"/><line x1="160" y1="27" x2="160" y2="51"/><line x1="177" y1="27" x2="177" y2="51"/><line x1="192" y1="27" x2="192" y2="51"/><line x1="203" y1="27" x2="203" y2="51"/><line x1="216" y1="27" x2="216" y2="51"/><line x1="243" y1="27" x2="243" y2="51"/><line x1="253" y1="27" x2="253" y2="51"/><line x1="267" y1="27" x2="267" y2="51"/><line x1="285" y1="27" x2="285" y2="51"/><line x1="294" y1="27" x2="294" y2="51"/><line x1="325" y1="27" x2="325" y2="51"/><line x1="356" y1="27" x2="356" y2="51"/><line x1="399" y1="27" x2="399" y2="51"/><line x1="410" y1="27" x2="410" y2="51"/></g>
+      <rect x="60" y="96" width="360" height="26" fill="none" stroke="currentColor" stroke-width="1"/>
+      <rect x="360" y="96" width="60" height="26" fill="currentColor"/>
+      <g font-size="11" fill="currentColor"><text x="60" y="138">Jan 2023</text><text x="200" y="138" text-anchor="middle">train: Jan 2023 to Jun 2025</text><text x="390" y="138" text-anchor="middle">test</text></g>
+    </svg>
+    <figcaption>Same three years, two splits. Top: almost every test day sits between training days. Bottom: every test day comes after all the training days.</figcaption>
+  </figure>
+  <p><strong>Random split (top bar).</strong></p>
+  <ul>
+    <li>Almost every test day has training days on both sides, usually yesterday and tomorrow.</li>
+    <li>A model that memorises the local level reads it off those neighbours. That is interpolation.</li>
+    <li>Extreme case: "average the two neighbouring days" scores very well here and cannot forecast at all. Tomorrow's neighbour does not exist yet.</li>
+    <li>Next quarter has no days after it: the real task is extrapolation. So this score measures an easier task than yours.</li>
+  </ul>
+  <p><strong>Time-ordered split (bottom bar).</strong></p>
+  <ul>
+    <li>Train on January 2023 to June 2025, test on the last six months. Every test row comes after every training row.</li>
+    <li>Each prediction uses the past only, which is the situation of the real forecast.</li>
+    <li>The score is usually worse. The gap to the random-split score is the accuracy that came from seeing the future's neighbours, not from skill.</li>
+  </ul>
+  <p><strong>Takeaway for your forecast.</strong></p>
+  <ul>
+    <li>Report the time-ordered score.</li>
+    <li>Tune hyperparameters on a validation window that sits before the test window.</li>
+    <li>The test months are never seen during any choice you make.</li>
+  </ul>
 </div>
 <div class="box ask"><textarea data-q="Ask: T1"></textarea></div>
 </body></html>

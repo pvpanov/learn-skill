@@ -3,6 +3,40 @@
 The aim is a causal model the owner can run in their head. They should be able to predict what
 happens in a case they have not seen, and say why.
 
+## Source-based by default (owner decision, 2026-11-15)
+
+**Corrected the same day (owner, f103): the source feeds a module; it does not replace it.** The first trial ran
+as "a pdf and inconveniently framed questions" in chat and the owner rejected it. A concept lesson is a page in
+the usual format whose content, order, figures and exercises come from the vetted source (SKILL.md, Prepare).
+Where the bullets below say "no page", "reading brief" or "questions in chat", this paragraph wins; what still
+holds from them: check the source before naming it, link it per section, note where it is wrong, and the lab.
+
+For concept topics the material is a vetted source, not a tutor-written page.
+
+- **Material:** a textbook chapter, paper or lecture notes, named with section numbers and a link. Check that the
+  source exists and that the sections cover what you say before naming them.
+- **Problems:** the source's own exercises, its claims to derive or reproduce, or problems the owner poses. The
+  tutor does not author explanation blocks for a concept topic.
+- **Short questions along the reading are wanted** (owner, 2026-11-15: "questions don't have to be hard - simple
+  ones still help maintain the attention"). One or two per section, each a single plain ask that takes no
+  decoding: a quantity, a sign, a yes/no with one reason, in mathematical terms where the content is. Easy is
+  fine. What is not fine is a simple point wrapped in an ask that takes work to interpret.
+- **The tutor's part:**
+  - a reading brief of at most five lines (sections, what to skip, what to look for);
+  - answers to the owner's questions as they come, short, in mathematical terms where the content is mathematical;
+  - the lab: experiments in the owner's setting (below, "Building things");
+  - grading the owner's solutions and derivations;
+  - a one-line note where the source is wrong or dated.
+- **A page is optional:** answer boxes for the source's exercises, if the owner wants to submit there. No
+  tutor-authored explanation blocks on it.
+- **Stop rule for the mode:** the first source-based session is a 30-minute trial. More than one correction from
+  the owner about the tutoring means stop and ask, not repair in the session.
+
+Why: stateful-nets S1 (2026-11-13 to 11-15) drew 18 feedback rows in two days. Tutor-written questions for an
+expert were trivial, pedantic or cost more to decode than to answer, and the LLM cold reader rated them worth
+answering. More rules and reviewers did not converge; the owner chose to remove the weak link. The loop below
+applies to the lab and to explanations the owner asks for. It is not a mandate to write a page.
+
 ## Loop: predict, observe, explain
 
 1. **Elicit their model first, when they have one to test.** If the owner already knows something

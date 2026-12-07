@@ -1,0 +1,30 @@
+<!doctype html><html><body>
+<div class="box" data-explain="C1">
+  <p data-role="why">You are choosing between two fraud models and the report in front of you ranks them by accuracy. Fraud is rare in your data. Can you pick the model from that one number?</p>
+  <p data-role="example"><strong>Running example.</strong> 1,000 transactions, 20 of them fraud (2%). Model A says "legitimate" every time. Accuracy: share of all rows called correctly. Recall: share of the fraud rows that get flagged.</p>
+  \[ \text{accuracy}_A = \frac{980}{1{,}000} = 98\%, \qquad \text{recall}_A = \frac{0}{20} = 0\% \]
+  <figure>
+    <svg viewBox="0 0 460 120" role="img" aria-label="A padlock inside a shield">
+      <path d="M 230 12 L 290 30 L 290 66 Q 290 98 230 112 Q 170 98 170 66 L 170 30 Z" fill="none" stroke="currentColor" stroke-width="2"/>
+      <rect x="212" y="56" width="36" height="28" rx="4" fill="currentColor"/>
+      <path d="M 219 56 L 219 46 Q 219 36 230 36 Q 241 36 241 46 L 241 56" fill="none" stroke="currentColor" stroke-width="3"/>
+    </svg>
+    <figcaption>Fraud detection keeps your customers and your business safe every day.</figcaption>
+  </figure>
+  <p>Model B catches 15 of the 20 frauds and wrongly flags 30 legitimate transactions: 15 true positives, 5 misses, 30 false alarms, 950 correct passes. Precision: share of the flags that are real fraud.</p>
+  \[ \text{accuracy}_B = \frac{15 + 950}{1{,}000} = 96.5\%, \qquad \text{recall}_B = \frac{15}{20} = 75\%, \qquad \text{precision}_B = \frac{15}{15 + 30} \approx 33\% \]
+  <ol>
+    <li>A wins on accuracy, 98% against 96.5%, and catches no fraud at all.</li>
+    <li>Why: 980 of the 1,000 rows are legitimate, so calling everything legitimate is right 98% of the time. Accuracy is dominated by the majority class.</li>
+    <li>Recall counts only the 20 fraud rows, so it sees the difference: 0% against 75%.</li>
+    <li>Precision prices B's catch: one flag in three is real fraud, two are false alarms someone has to review.</li>
+  </ol>
+  <p><strong>Takeaway for your choice.</strong></p>
+  <ul>
+    <li>With a rare class, do not rank models by accuracy.</li>
+    <li>Compare recall and precision on the rare class, and compare both with the "always majority" baseline.</li>
+    <li>Pick the operating point from the cost of a missed fraud against the cost of a false alarm.</li>
+  </ul>
+</div>
+<div class="box ask"><textarea data-q="Ask: C1"></textarea></div>
+</body></html>

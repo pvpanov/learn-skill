@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Pre-publish check for a learn study page (stdlib only).
 
-    python check_page.py <page.html> [--assets DIR] [--review]   # one line per finding; exit 1 on any FAIL
+    python check_page.py <page.html> [--assets DIR] [--review [--evidence FILE]]
+                                                    # one line per finding; exit 1 on any FAIL
     python check_page.py --selftest
 
 Checks:
@@ -16,9 +17,16 @@ Checks:
       mechanism: <script src=".../submit-to-tutor.js"> or an inline script calling sendToClaude;
   (f) WARN when one .box.q holds more than one textarea outside <div class="part"> (several sub-questions
       sharing one box; give each part its own <div class="part">);
-  (g) the explanation gate, check_explanations.py (always, mechanical): data-explain blocks open with a why hook,
-      lead with their example, aren't compressed, are followed by an Ask box, and no display formula sits outside
-      a marked block. --review also runs its model review (ai ask ds) per block.
+  (g) the page must not tell the owner the reply is in a comment thread (verdicts appear under the box);
+  (h) check_explanations.py, mechanical part (always): every data-explain block is followed by its Ask box,
+      no block is empty or nested, no <figure> is empty, no display formula sits outside a marked block, and a
+      concept or paper page with explanation blocks has at least one drawn figure. --review adds its factual
+      audit per block (ai ask ds; --evidence FILE passes the sources and calculations the claims rest on).
+
+Functional checks only. Whether a question tests understanding, whether its givens determine the answer and
+whether an explanation is worth reading are judged by the independent reader and the key comparison
+(test_student.py); the earlier question lint (ask count, yes/no wording) was removed on 2026-11-14 because it
+counted form and passed the defective questions (references/design-notes.md).
 
 Why: 2026-11-09 the tabpfn page's script had raw U+2028/2029 in a regex literal, so it never parsed, no
 "Submit to tutor" button rendered, and nobody noticed for a day. The same day, writing the shared
@@ -43,7 +51,7 @@ JS_TYPES = {"", "text/javascript", "application/javascript", "module"}
 REMOTE_RE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//)", re.IGNORECASE)
 SUBMIT_JS = "submit-to-tutor.js"
 DEFAULT_ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
-USAGE = "usage: check_page.py <page.html> [--assets DIR] [--review] | --selftest"
+USAGE = "usage: check_page.py <page.html> [--assets DIR] [--review [--evidence FILE]] | --selftest"
 
 
 def line_of(text: str, pos: int) -> int:
@@ -165,7 +173,7 @@ class Boxes(HTMLParser):
                                   '<div class="part"> (one box, several sub-questions)')
 
 
-def check(path: str, assets: str = DEFAULT_ASSETS, review: bool = False) -> int:
+def check(path: str, assets: str = DEFAULT_ASSETS, review: bool = False, evidence: str | None = None) -> int:
     with open(path, "rb") as f:
         raw = f.read()
     try:
@@ -176,6 +184,18 @@ def check(path: str, assets: str = DEFAULT_ASSETS, review: bool = False) -> int:
     fails: list[str] = []
     info: dict = {"inline": 0, "local": [], "submit": None, "dynamic_q": False}
     check_scripts(text, path, assets, fails, info)
+    # Raw C0 control characters anywhere (2026-11-14: a Bash heredoc turned a Python "\\rho" into "\r" + "ho",
+    # leaving a lone CR inside page math). Tab, LF and CRLF line ends are fine.
+    for m in re.finditer(r"[\x00-\x08\x0b\x0c\x0e-\x1f]|\r(?!\n)", text):
+        fails.append(f"FAIL line {line_of(text, m.start())}: raw control character U+{ord(m.group()):04X} in the page "
+                     "(a mangled backslash escape such as \\r or \\b?)")
+    # f081/f083 (owner, 2026-11-14): verdicts are shown on the page under the box; a page that sends the owner to a
+    # comment thread for the reply sends them somewhere they do not look.
+    visible = re.sub(r"(?is)<(script|style)\b.*?</\1\s*>|<!--.*?-->", lambda m: chr(10) * m.group(0).count(chr(10)), text)
+    for m in re.finditer(r"(?i)\b(?:comes?|arrives?|appears?)\s+(?:back\s+)?in\s+(?:this|that|the)\s+box(?:'s|’s)?\s+(?:comment\s+)?thread",
+                         visible):
+        fails.append(f"FAIL line {line_of(text, m.start())}: the page tells the owner the reply is in a comment thread "
+                     f"(\"{m.group(0)}\"); verdicts appear under the box (SKILL.md, Checks go on a page)")
     p = Boxes()
     p.feed(text)
     p.close()
@@ -193,11 +213,11 @@ def check(path: str, assets: str = DEFAULT_ASSETS, review: bool = False) -> int:
     for line in fails + p.warns:
         print(line)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import check_explanations  # sibling; the explanation gate (owner, 2026-11-09)
+    import check_explanations  # sibling: explanation markup, and the factual audit with --review
 
-    erc = check_explanations.review(path) if review else check_explanations.check(path)[0]
+    erc = check_explanations.review(path, evidence=evidence) if review else check_explanations.check(path)[0]
     if erc:
-        fails.append("FAIL: explanation gate (above)")
+        fails.append("FAIL: explanation checks (above)")
     status = "FAIL" if fails else "OK"
     qs = f"{len(p.qs)} textarea[data-q]" + (" + script-rendered" if info["dynamic_q"] else "")
     sub = info["submit"]
@@ -214,7 +234,9 @@ CLEAN_JS = ("var clean = function (x) { return x.replace(/[" + BSL + "u2028" + B
             + BSL + "u200F" + BSL + "uFEFF]+/g, ' '); };")
 GOOD = ("<!doctype html><html><body>" + chr(10)
         + '<div class="box q"><p>Q1</p>' + chr(10)
-        + '  <div class="part"><textarea data-q="Q1a"></textarea></div>' + chr(10)
+        + '  <div class="part"><p><strong>(a)</strong> Set w to 1.5. How does the state move, and why?</p><ul>'
+        + "<li>What does the cell still know? What has it lost?</li></ul>"
+        + '<textarea data-q="Q1a"></textarea></div>' + chr(10)
         + '  <div class="part"><textarea data-q="Q1b"></textarea></div>' + chr(10)
         + "</div>" + chr(10)
         + '<div class="box q"><textarea data-q="Q2"></textarea></div>' + chr(10)
@@ -223,7 +245,10 @@ GOOD = ("<!doctype html><html><body>" + chr(10)
         + "<script src=\"" + SUBMIT_JS + "\" data-drafts=\"off\"></script>" + chr(10)
         + "</body></html>" + chr(10))
 BAD = ("<!doctype html><html><body>" + chr(10)
-       + '<div class="box q"><p>Q1 (a) and (b)</p>' + chr(10)
+       + '<div class="box q"><div class="part"><p><strong>(a)</strong> Replace tanh by the identity. Derive the slopes. '
+       + "Can another linear layer make it nonlinear? What happens to the parameters? And why?</p>"
+       + '<textarea data-q="Q0"></textarea></div></div>' + chr(10)
+       + '<div class="box q"><p>Q1 (a) and (b). The verdict comes back in that box\'s thread.</p>' + chr(10)
        + '  <textarea data-q="Q1"></textarea>' + chr(10)
        + '  <textarea data-q="Q1"></textarea>' + chr(10)
        + "</div>" + chr(10)
@@ -266,8 +291,10 @@ def selftest() -> int:
         rc, out = results["bad"]
         expect = ["U+2028", "U+2029", "U+200B", "does not parse", "duplicate data-q", "outside <div class=\"part\">",
                   "missing.js\"> not found", "broken.js line 1: does not parse", "broken.js line 2: raw U+2028",
-                  "loads no submit mechanism"]
+                  "loads no submit mechanism", "the reply is in a comment thread"]
         missing = [e for e in expect if e not in out]
+        if "question Q0" in out:
+            missing.append("(question wording must not be linted: 'question Q0' was reported)")
         if rc == 0 or missing:
             ok = False
             print(f"selftest: bad page rc={rc}, missing findings {missing}:" + chr(10) + out)
@@ -289,6 +316,7 @@ def main(argv: list[str]) -> int:
     review = "--review" in args
     if review:
         args.remove("--review")
+    evidence = None
     if "--assets" in args:
         i = args.index("--assets")
         if i + 1 >= len(args):
@@ -296,11 +324,18 @@ def main(argv: list[str]) -> int:
             return 2
         assets = args[i + 1]
         del args[i:i + 2]
+    if "--evidence" in args:
+        i = args.index("--evidence")
+        if not review or i + 1 >= len(args):
+            print(USAGE)
+            return 2
+        evidence = args[i + 1]
+        del args[i:i + 2]
     if len(args) != 1 or args[0].startswith("-"):
         print("Pre-publish check for a learn study page.")
         print(USAGE)
         return 2
-    return check(args[0], assets, review)
+    return check(args[0], assets, review, evidence)
 
 
 if __name__ == "__main__":

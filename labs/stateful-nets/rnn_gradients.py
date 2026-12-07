@@ -29,6 +29,9 @@ import numpy as np  # noqa: E402
 N, D, T, KMAX, SEEDS = 32, 4, 100, 60, 8
 RHOS = (0.9, 1.0, 1.2)
 INPUT_SCALE = 0.5  # size of U x_t relative to a unit-variance pre-activation; fixed before the run
+# Leaky units (Goodfellow 10.9.2; session 2026-11-15): h_t = LEAK h_{t-1} + (1 - LEAK) tanh(W h_{t-1} + U x_t + b),
+# one step's Jacobian J_t = LEAK I + (1 - LEAK) diag(1 - tanh(a_t)^2) W. LEAK = 0 is the plain net above.
+LEAK = 0.0
 SHOW_K = (1, 5, 10, 20, 40, 60)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
 
@@ -45,29 +48,34 @@ def run(rho, seed, linear=False):
     b = rng.standard_normal(N) * 0.1
     x = rng.standard_normal((T + 1, D))
     h = np.zeros((T + 1, N))
+    d = np.ones((T + 1, N))  # slope of the nonlinearity at each step: 1 - tanh(a_t)^2, or 1 for the linear net
     for t in range(1, T + 1):
         a = w @ h[t - 1] + u @ x[t] + b
-        h[t] = a if linear else np.tanh(a)
+        f = a if linear else np.tanh(a)
+        if not linear:
+            d[t] = 1.0 - f ** 2
+        h[t] = LEAK * h[t - 1] + (1.0 - LEAK) * f
     norms = np.empty(KMAX)
     prod = np.eye(N)
     for k in range(1, KMAX + 1):  # multiply in the Jacobian of step T-k+1
         t = T - k + 1
-        jac = w if linear else (1.0 - h[t] ** 2)[:, None] * w
+        jac = LEAK * np.eye(N) + (1.0 - LEAK) * d[t][:, None] * w
         prod = prod @ jac
         norms[k - 1] = np.linalg.norm(prod, 2)
-    slope = 1.0 if linear else float(np.mean(1.0 - h[T - KMAX + 1:] ** 2))
+    slope = float(np.mean(d[T - KMAX + 1:]))
     return norms, slope, float(np.linalg.norm(w, 2))
 
 
 def main():
-    global RHOS, INPUT_SCALE
+    global RHOS, INPUT_SCALE, LEAK
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--rhos", type=float, nargs="+", default=list(RHOS))
     ap.add_argument("--input-scale", type=float, default=INPUT_SCALE)
+    ap.add_argument("--leak", type=float, default=LEAK, help="alpha of the leaky unit (0 = the plain net)")
     ap.add_argument("--tag", default="")
     args = ap.parse_args()
-    RHOS, INPUT_SCALE = tuple(args.rhos), args.input_scale
+    RHOS, INPUT_SCALE, LEAK = tuple(args.rhos), args.input_scale, args.leak
     stem = "rnn_gradients" + (f"_{args.tag}" if args.tag else "")
     os.makedirs(OUT, exist_ok=True)
     res, lines = {}, []
@@ -79,7 +87,8 @@ def main():
     head = "k:      " + "".join(f"{k:>11d}" for k in SHOW_K)
     for linear in (False, True):
         lines.append(("LINEAR reference (no tanh)" if linear else "TANH RNN") +
-                      f"  ||d h_T / d h_(T-k)||_2, median of {SEEDS} seeds, N={N}, input scale {INPUT_SCALE}")
+                      f"  ||d h_T / d h_(T-k)||_2, median of {SEEDS} seeds, N={N}, input scale {INPUT_SCALE}"
+                      + (f", leak {LEAK}" if LEAK else ""))
         lines.append(head)
         for rho in RHOS:
             norms, slope, wn = res[(linear, rho)]

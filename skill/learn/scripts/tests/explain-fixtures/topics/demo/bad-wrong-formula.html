@@ -1,11 +1,32 @@
 <!doctype html><html><body>
 <div class="box" data-explain="W1">
-  <p data-role="why">You ran an A/B test with 400 users in each arm and the confidence interval on the difference is too wide to decide anything, so you need to know how many users would make it narrow enough. The answer decides whether the test runs one more week or two more months.</p>
-  <p data-role="example">Here is the concrete case. Each user's outcome has a standard deviation of 10, there are 400 users in an arm, and you want the interval on that arm's mean to be half as wide as it is now. New users arrive at 400 per arm per week.</p>
-  <p>The width of the interval is proportional to the standard error of the mean, and the standard error is the standard deviation of the individual outcomes divided by the number of users:</p>
-  \[ \mathrm{SE} = \sigma / n \]
-  <p>In the example, a standard deviation of 10 and 400 users give a standard error of 10 / 400 = 0.025. Because the number of users sits in the denominator, the standard error falls in proportion to the sample size: doubling the sample halves it. To bring the standard error from 0.025 down to 0.0125, and so halve the interval, you need 800 users per arm, twice what you have now. At 400 new users per arm per week, that is one more week of running the test.</p>
-  <p>The takeaway for your planning: when an interval is twice as wide as you need, plan for twice the sample, so a test that is close to conclusive needs only a short extension rather than a long new run, and you can tell the team it will finish next week.</p>
+  <p data-role="why">You ran an A/B test with 400 users in each arm and the confidence interval on the difference is too wide to decide anything. How many users would make it narrow enough? The answer decides whether the test runs one more week or two more months.</p>
+  <p data-role="example"><strong>Running example.</strong> Each user's outcome has a standard deviation of 10. One arm has 400 users. You want the interval on that arm's mean half as wide. New users arrive at 400 per arm per week.</p>
+  <p>Interval width is proportional to the standard error of the mean: the standard deviation of the individual outcomes divided by the number of users.</p>
+  \[ \mathrm{SE} = \frac{\sigma}{n} \]
+  <p>In the example, now and at double the sample:</p>
+  \[ \mathrm{SE}_{400} = \frac{10}{400} = 0.025, \qquad \mathrm{SE}_{800} = \frac{10}{800} = 0.0125 \]
+  <figure>
+    <svg viewBox="0 0 460 150" role="img" aria-label="Two bars: standard error 0.025 at 400 users per arm and 0.0125 at 800 users per arm">
+      <line x1="60" y1="120" x2="420" y2="120" stroke="currentColor" stroke-width="1"/>
+      <rect x="120" y="20" width="70" height="100" fill="currentColor"/>
+      <rect x="290" y="70" width="70" height="50" fill="currentColor"/>
+      <g font-size="12" fill="currentColor" text-anchor="middle"><text x="155" y="14">0.025</text><text x="325" y="64">0.0125</text><text x="155" y="138">n = 400 (now)</text><text x="325" y="138">n = 800 (one more week)</text></g>
+    </svg>
+    <figcaption>Standard error of the arm's mean in the example: doubling the users from 400 to 800 halves it.</figcaption>
+  </figure>
+  <ol>
+    <li>The number of users sits in the denominator, so the standard error falls in proportion to the sample size.</li>
+    <li>Doubling the sample halves it: the right bar is half the left bar.</li>
+    <li>Target: 0.0125, half of 0.025. That needs 800 users per arm, twice what you have.</li>
+    <li>At 400 new users per arm per week: one more week of running the test.</li>
+  </ol>
+  <p><strong>Takeaway for your planning.</strong></p>
+  <ul>
+    <li>An interval twice as wide as you need means twice the sample.</li>
+    <li>A test that is close to conclusive needs a short extension, not a long new run.</li>
+    <li>Tell the team it finishes next week.</li>
+  </ul>
 </div>
 <div class="box ask"><textarea data-q="Ask: W1"></textarea></div>
 </body></html>

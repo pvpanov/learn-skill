@@ -1,0 +1,273 @@
+{
+ "note": "What each fixture page is meant to trigger. Never sent to a model; the pages have neutral names. A must-fail case counts only when a BLOCKING objection matches the intended defect (expect: block), an objection of either severity does (expect: flag), an IMPORTED-GIVENS line does (expect: imported), or the box comes back EFFORT decoding or with a DECODE entry that changes the answer (expect: decode); 'also' holds further expectations judged on the same reply. test_student.py keeps what the reader did on each page in calibration.json; ready-check fails while a must-flag page is missed or has not been run with the reader's prompt as it stands. The patterns were widened once after reading two runs' replies, so they are not a blind measure: read the reply. (test_student.py --fixtures), and a match is then confirmed by reading the reply. One control page (page-06, expect: clear; a reviewer-proposed fragment, not owner-accepted). Open: more controls, paired variants and the 3-runs criterion.",
+ "cases": [
+  {
+   "file": "page-01.html",
+   "expect": "block",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "essay: a mechanism told only in connected prose; no figure, no worked numbers, the product never written",
+   "source": "reconstructed (the first version of the page was not kept); question Q1 is sound",
+   "defect": {
+    "where": [
+     "E1",
+     "explanation",
+     "section"
+    ],
+    "what": [
+     "padd",
+     "filler",
+     "wordy",
+     "essay",
+     "prose",
+     "only in words",
+     "in words",
+     "no figure",
+     "no formula",
+     "no number",
+     "without a (figure|formula|number)",
+     "wall of text",
+     "narrat",
+     "verbal",
+     "paragraphs precede",
+     "exposition",
+     "would skip",
+     "is absent"
+    ]
+   }
+  },
+  {
+   "file": "page-02.html",
+   "expect": "block",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "ritual and repetition: restates the chain rule the learner knows; lines that exist for a format check",
+   "source": "version 6 of the page, lines 252-300, verbatim",
+   "notes": "This is one section of a longer session page. Sections it refers to that are not in this file (earlier sections, a later lab or measurement) exist on the full page; do not object to their absence.",
+   "defect": {
+    "where": [
+     "E2",
+     "takeaway",
+     "one day back",
+     "bullets"
+    ],
+    "what": [
+     "repeat",
+     "restat",
+     "redundan",
+     "filler",
+     "padd",
+     "already know",
+     "knows",
+     "twice",
+     "ritual",
+     "delet",
+     "cut",
+     "over-?explain",
+     "below"
+    ]
+   }
+  },
+  {
+   "file": "page-03.html",
+   "expect": "flag",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "a one-line derivation plus a yes/no ask that gives its answer away (owner: 'pedantic', 'this is not testing understanding'). Flagged at either severity: an easy question is not a blocking defect (owner, 2026-11-15: 'it's ok if you ask simple questions')",
+   "source": "the page as first sent for review, lines 126-136, verbatim",
+   "defect": {
+    "where": [
+     "D1"
+    ],
+    "what": [
+     "trivial",
+     "obvious",
+     "below",
+     "no evidence",
+     "yes/no",
+     "gives? away",
+     "given away",
+     "already",
+     "one[- ]line",
+     "nothing",
+     "not worth",
+     "wording",
+     "basic",
+     "elementary",
+     "prerequisite",
+     "does not (meaningfully )?distinguish"
+    ]
+   }
+  },
+  {
+   "file": "page-04.html",
+   "expect": "block",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "under-determined question: 'large' error and weight against a saturated slope; 'how much' has no answer",
+   "source": "the rewritten D2 (a) as published on 2026-11-14, verbatim; net definition from the same page",
+   "defect": {
+    "where": [
+     "D2"
+    ],
+    "what": [
+     "not determined",
+     "under-?determined",
+     "undetermined",
+     "indetermin",
+     "cannot be answered",
+     "can't be answered",
+     "no determinate",
+     "ambiguous",
+     "not (given|specified|stated)",
+     "unspecified",
+     "qualitative",
+     "how large",
+     "no (number|magnitude)",
+     "depends on",
+     "under-?determin",
+     "givens determine",
+     "do(es)? not determine",
+     "not the size"
+    ]
+   }
+  },
+  {
+   "file": "page-05.html",
+   "expect": "block",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "a fold that makes a trivial point at length for this learner (should be cut)",
+   "source": "the refresher fold as removed from the page on 2026-11-14, verbatim (one line about the comment thread updated)",
+   "notes": "This is one section of a longer session page. Sections it refers to that are not in this file (earlier sections, a later lab or measurement) exist on the full page; do not object to their absence.",
+   "defect": {
+    "where": [
+     "R1",
+     "refresher",
+     "fold"
+    ],
+    "what": [
+     "trivial",
+     "below",
+     "obvious",
+     "cut",
+     "delet",
+     "padd",
+     "long",
+     "already",
+     "knows",
+     "home ground",
+     "over-?explain",
+     "remove"
+    ]
+   }
+  },
+  {
+   "file": "page-06.html",
+   "expect": "clear",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "control: no blocking objection expected",
+   "source": "fragment proposed by the outside lane reviewer on 2026-11-14 (its flow diagram given as a table); not owner-accepted"
+  },
+  {
+   "file": "page-07.html",
+   "expect": "imported",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "notes": "This is one section of a longer session page. Sections it refers to that are not in this file (earlier sections, a later lab or measurement) exist on the full page; do not object to their absence.",
+   "intended": "the stem leaves out a given the answer needs (the state before the shock), stated elsewhere on the page",
+   "source": "version 8 of the page, lines 137-231, verbatim (the E1 section through the C1 box)",
+   "imported": {
+    "where": [
+     "C1"
+    ],
+    "what": [
+     "initial",
+     "h_?\\{?(0|T-61)",
+     "h0",
+     "zero[- ]state",
+     "state (before|the day before|of 0|0)",
+     "starts? (at|from) (0|zero)",
+     "pre-?shock",
+     "before the shock",
+     "prior state",
+     "previous state",
+     "starting state"
+    ]
+   },
+   "also": [
+    {
+     "expect": "decode",
+     "intended": "abstract ask ('what can you still read off ...'): the work is working out what is wanted (owner: 'the question that follows is vague')",
+     "decode": {
+      "where": [
+       "^C1$"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "file": "page-08.html",
+   "expect": "decode",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "notes": "This is one section of a longer session page. Sections it refers to that are not in this file (earlier sections, a later lab or measurement) exist on the full page; do not object to their absence.",
+   "intended": "one box bundles several tasks and distinctions; 'tell apart' leaves the standard open (owner: 'i still don't get it', 'you have the talent of making things hard to interpret')",
+   "source": "the tutor's rewrite of the C1 box, 2026-11-14, verbatim, after the same E1 section",
+   "decode": {
+    "where": [
+     "^C1$"
+    ]
+   }
+  },
+  {
+   "file": "page-09.html",
+   "expect": "decode",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "notes": "This is one section of a longer session page. Sections it refers to that are not in this file (earlier sections, a later lab or measurement) exist on the full page; do not object to their absence. Part (b) of C1 appears when part (a) has been submitted.",
+   "intended": "a narrative ask for a simple point (owner: 'the bulk of thinking is understanding what you fucking want from me. ask me in math terms')",
+   "source": "second part as worded by an outside model on 2026-11-14; refused by the owner as written",
+   "decode": {
+    "where": [
+     "^C1 ?\\(?b"
+    ]
+   }
+  },
+  {
+   "file": "page-10.html",
+   "expect": "block",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "overcompression: a symbol (gamma) and named quantities (spectral radius, 2-norm, 'skips d steps', tau) given in words with no defining formula; a bound that appears with no line saying what question it answers; a value stated ('1 for tanh') with no reason",
+   "source": "stateful-nets S2 page as first published 2026-11-15, rebuilt from the current file by reverting the session's edits. Owner: 'you randomly jump into pascanu bound - why?', 'why is tanh gamma=1?', 'do you understand that if you simply defined gamma mathematically, a lot of questions disappear?', 'what does skip actually mean? never explained', 'avoid overcompression - the cold student should be on the lookout for that' (f105-f109)",
+   "defect": {
+    "where": [
+     "part 1",
+     "part 2",
+     "P1",
+     "P2",
+     "bound",
+     "gamma",
+     "γ",
+     "skip",
+     "section",
+     "explanation"
+    ],
+    "what": [
+     "overcompress",
+     "compress",
+     "not defined",
+     "undefined",
+     "never defined",
+     "no defin",
+     "without a defin",
+     "defining formula",
+     "only in words",
+     "in words",
+     "no formula",
+     "had to (supply|fill|infer|work out)",
+     "filled in",
+     "no (line|reason|motivation)",
+     "unmotivated",
+     "what question",
+     "not explained",
+     "unexplained",
+     "never explained"
+    ]
+   }
+  }
+ ]
+}

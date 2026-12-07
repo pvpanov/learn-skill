@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Session page</title>
+<style>
+:root {
+  --bg: #f5f7f8; --surface: #ffffff; --fg: #1b2328; --muted: #5a6872; --line: #d8dfe3; --axis: #9aa8b0;
+  --accent: #0f6e78; --accent-soft: #e2f1f2; --warn: #8a5a00; --warn-soft: #fbf0da;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+  --display: "Literata", Georgia, serif; --body: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d; --axis: #5a6872;
+  --accent: #5cc2cc; --accent-soft: #173438; --warn: #e6b35a; --warn-soft: #3a2e14;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d; --axis: #5a6872;
+  --accent: #5cc2cc; --accent-soft: #173438; --warn: #e6b35a; --warn-soft: #3a2e14;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body); }
+.wrap { max-width: 46rem; margin: 0 auto; padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 28px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.25; }
+h1 { font-size: 1.9rem; font-weight: 650; }
+h2 { font-size: 1.35rem; font-weight: 650; }
+h3 { font-size: 1rem; font-weight: 650; font-family: var(--body); }
+p, ol, ul { margin: 0; }
+[hidden] { display: none !important; }
+button.link { background: none; color: var(--accent); padding: 0; font: inherit; text-decoration: underline; }
+ul, ol { padding-left: 1.3rem; display: flex; flex-direction: column; gap: 4px; }
+.eyebrow { font: 500 0.75rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+section { display: flex; flex-direction: column; gap: 14px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.q { border-left: 3px solid var(--accent); }
+.kind { font: 500 0.72rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.ask .kind { color: var(--muted); }
+.take { background: var(--accent-soft); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.part { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--line); padding-top: 10px; }
+textarea { width: 100%; box-sizing: border-box; min-height: 5.5rem; resize: vertical; font: 15px/1.5 var(--body); color: var(--fg);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+.ask textarea { min-height: 3.5rem; }
+textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+button { font: 600 0.95rem var(--body); color: var(--bg); background: var(--accent); border: 0; border-radius: 6px; padding: 10px 16px; cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: default; }
+.status { color: var(--muted); font-size: 0.9rem; }
+code, .mono { font-family: var(--mono); font-size: 0.9em; }
+details.refresher { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+details.refresher > summary { cursor: pointer; padding: 12px 18px; font-weight: 600; }
+details.refresher > .inner { display: flex; flex-direction: column; gap: 14px; padding: 0 12px 12px; }
+.road { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font: 500 0.85rem/1.3 var(--mono); }
+.road span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--muted); }
+.road span.now { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.road span.next { border-style: dashed; color: var(--fg); }
+.road i { font-style: normal; color: var(--muted); }
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; margin: 4px 0 !important; }
+.tablewrap { overflow-x: auto; }
+.nw { white-space: nowrap; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+table.cmp th, table.cmp td { border-top: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+table.cmp th { font-weight: 600; color: var(--muted); }
+figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.figscroll { overflow-x: auto; }
+.figscroll > svg { display: block; width: 100%; min-width: 460px; height: auto; }
+figcaption { font-size: 0.88rem; color: var(--muted); }
+.figscroll > svg text { font: 12px var(--body); }
+.fig-lbl { fill: var(--muted); } .fig-ink { fill: var(--fg); }
+.figscroll > svg text.fig-q { fill: var(--accent); font-size: 20px; font-weight: 600; }
+.fig-ax { stroke: var(--axis); stroke-width: 1; } .fig-grid { stroke: var(--line); stroke-width: 1; }
+.fig-ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; }
+.fig-s1, .fig-s2, .fig-s3 { stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.fig-s1 { stroke: var(--s1); } .fig-s2 { stroke: var(--s2); } .fig-s3 { stroke: var(--s3); }
+.fig-dash { stroke-dasharray: 6 4; }
+.fig-d1, .fig-d2, .fig-d3 { stroke: var(--surface); stroke-width: 2; }
+.fig-d1 { fill: var(--s1); } .fig-d2 { fill: var(--s2); } .fig-d3 { fill: var(--s3); }
+.fig-bar { fill: var(--muted); opacity: 0.55; } .fig-f2 { fill: var(--s2); }
+.fig-node { fill: var(--bg); stroke: var(--axis); } .fig-node-hl { fill: var(--accent-soft); stroke: var(--accent); }
+.fig-edge { stroke: var(--muted); stroke-width: 1.5; } .fig-edge-hl { stroke: var(--accent); stroke-width: 2; }
+.fig-arrow { fill: var(--muted); } .fig-arrow-hl { fill: var(--accent); }
+.fig-brace { fill: none; stroke: var(--muted); stroke-width: 1; }
+.fig-shape { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.fig-shape-hl { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.fig-ghost { fill: none; stroke: var(--line); stroke-dasharray: 3 4; }
+.fig-hl-box { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <span class="eyebrow">Part 2 · about 25 min</span>
+    <h2>E1. How can today's forecast use a shock from forty days ago?</h2>
+    <div class="box" data-explain="E1a">
+      <p data-role="why"><strong>Why it matters.</strong> Two names, identical inputs today. One had a +4σ return forty trading days ago. Your belief: that name goes on to realise more vol than its implieds price in, which hurts a short straddle. A model that sees only today's inputs must give both the same forecast.</p>
+      <figure>
+        <div class="figscroll"><!--FIG:e1-histories--><svg viewBox="0 0 600 200" role="img" aria-label="Two return histories that are identical except for one four-sigma day forty days ago"><rect x="573" y="34" width="14" height="136" rx="3" class="fig-hl-box"/><text x="586" y="26" class="fig-ink" text-anchor="end">day T: same inputs</text><line x1="74" y1="84" x2="584" y2="84" class="fig-ax"/><text x="8" y="80" class="fig-ink" text-anchor="start">Name A</text><text x="8" y="95" class="fig-lbl" text-anchor="start">scaled return</text><rect x="75.5" y="84" width="5" height="1.3" class="fig-bar"/><rect x="83.9" y="81.5" width="5" height="2.5" class="fig-bar"/><rect x="92.2" y="84" width="5" height="1.1" class="fig-bar"/><rect x="100.6" y="84" width="5" height="1.6" class="fig-bar"/><rect x="109" y="84" width="5" height="4.6" class="fig-bar"/><rect x="117.3" y="84" width="5" height="1.1" class="fig-bar"/><rect x="125.7" y="78.5" width="5" height="5.5" class="fig-bar"/><rect x="134.1" y="81.9" width="5" height="2.1" class="fig-bar"/><rect x="142.4" y="78.9" width="5" height="5.1" class="fig-bar"/><rect x="150.8" y="82.8" width="5" height="1.2" class="fig-bar"/><rect x="159.2" y="82" width="5" height="2" class="fig-bar"/><rect x="167.5" y="83.1" width="5" height="0.9" class="fig-bar"/><rect x="175.9" y="84" width="5" height="8.2" class="fig-bar"/><rect x="184.3" y="79.8" width="5" height="4.2" class="fig-bar"/><rect x="192.6" y="81.5" width="5" height="2.5" class="fig-bar"/><rect x="201" y="81.5" width="5" height="2.5" class="fig-bar"/><rect x="209.4" y="84" width="5" height="8.4" class="fig-bar"/><rect x="217.7" y="84" width="5" height="8.6" class="fig-bar"/><rect x="226.1" y="84" width="5" height="4.4" class="fig-bar"/><rect x="234.5" y="84" width="5" height="2.3" class="fig-bar"/><rect x="242.8" y="48" width="5" height="36" class="fig-f2"/><rect x="251.2" y="84" width="5" height="0.8" class="fig-bar"/><rect x="259.6" y="81.4" width="5" height="2.6" class="fig-bar"/><rect x="267.9" y="84" width="5" height="3.2" class="fig-bar"/><rect x="276.3" y="82.5" width="5" height="1.5" class="fig-bar"/><rect x="284.7" y="82" width="5" height="2" class="fig-bar"/><rect x="293" y="84" width="5" height="3.3" class="fig-bar"/><rect x="301.4" y="75.5" width="5" height="8.5" class="fig-bar"/><rect x="309.8" y="81.2" width="5" height="2.8" class="fig-bar"/><rect x="318.1" y="78.1" width="5" height="5.9" class="fig-bar"/><rect x="326.5" y="84" width="5" height="3.1" class="fig-bar"/><rect x="334.9" y="84" width="5" height="3.7" class="fig-bar"/><rect x="343.2" y="84" width="5" height="1.7" class="fig-bar"/><rect x="351.6" y="84" width="5" height="0.8" class="fig-bar"/><rect x="360" y="80.9" width="5" height="3.1" class="fig-bar"/><rect x="368.3" y="82.8" width="5" height="1.2" class="fig-bar"/><rect x="376.7" y="84" width="5" height="2.2" class="fig-bar"/><rect x="385.1" y="84" width="5" height="4.7" class="fig-bar"/><rect x="393.4" y="84" width="5" height="2.6" class="fig-bar"/><rect x="401.8" y="78" width="5" height="6" class="fig-bar"/><rect x="410.2" y="84" width="5" height="4" class="fig-bar"/><rect x="418.5" y="82.8" width="5" height="1.2" class="fig-bar"/><rect x="426.9" y="81.9" width="5" height="2.1" class="fig-bar"/><rect x="435.3" y="84" width="5" height="7.4" class="fig-bar"/><rect x="443.6" y="83.8" width="5" height="0.8" class="fig-bar"/><rect x="452" y="77.5" width="5" height="6.5" class="fig-bar"/><rect x="460.4" y="84" width="5" height="10" class="fig-bar"/><rect x="468.7" y="84" width="5" height="1.6" class="fig-bar"/><rect x="477.1" y="84" width="5" height="0.8" class="fig-bar"/><rect x="485.5" y="84" width="5" height="4" class="fig-bar"/><rect x="493.8" y="81.5" width="5" height="2.5" class="fig-bar"/><rect x="502.2" y="84" width="5" height="0.8" class="fig-bar"/><rect x="510.6" y="84" width="5" height="7.3" class="fig-bar"/><rect x="518.9" y="79.9" width="5" height="4.1" class="fig-bar"/><rect x="527.3" y="80.7" width="5" height="3.3" class="fig-bar"/><rect x="535.7" y="79.3" width="5" height="4.7" class="fig-bar"/><rect x="544" y="76.9" width="5" height="7.1" class="fig-bar"/><rect x="552.4" y="82.2" width="5" height="1.8" class="fig-bar"/><rect x="560.8" y="83.4" width="5" height="0.8" class="fig-bar"/><rect x="569.1" y="84" width="5" height="6.4" class="fig-bar"/><rect x="577.5" y="81" width="5" height="3" class="fig-bar"/><text x="253.3" y="54" class="fig-ink" text-anchor="start">+4σ day, 40 days ago</text><line x1="74" y1="150" x2="584" y2="150" class="fig-ax"/><text x="8" y="146" class="fig-ink" text-anchor="start">Name B</text><text x="8" y="161" class="fig-lbl" text-anchor="start">scaled return</text><rect x="75.5" y="150" width="5" height="1.3" class="fig-bar"/><rect x="83.9" y="147.5" width="5" height="2.5" class="fig-bar"/><rect x="92.2" y="150" width="5" height="1.1" class="fig-bar"/><rect x="100.6" y="150" width="5" height="1.6" class="fig-bar"/><rect x="109" y="150" width="5" height="4.6" class="fig-bar"/><rect x="117.3" y="150" width="5" height="1.1" class="fig-bar"/><rect x="125.7" y="144.5" width="5" height="5.5" class="fig-bar"/><rect x="134.1" y="147.9" width="5" height="2.1" class="fig-bar"/><rect x="142.4" y="144.9" width="5" height="5.1" class="fig-bar"/><rect x="150.8" y="148.8" width="5" height="1.2" class="fig-bar"/><rect x="159.2" y="148" width="5" height="2" class="fig-bar"/><rect x="167.5" y="149.1" width="5" height="0.9" class="fig-bar"/><rect x="175.9" y="150" width="5" height="8.2" class="fig-bar"/><rect x="184.3" y="145.8" width="5" height="4.2" class="fig-bar"/><rect x="192.6" y="147.5" width="5" height="2.5" class="fig-bar"/><rect x="201" y="147.5" width="5" height="2.5" class="fig-bar"/><rect x="209.4" y="150" width="5" height="8.4" class="fig-bar"/><rect x="217.7" y="150" width="5" height="8.6" class="fig-bar"/><rect x="226.1" y="150" width="5" height="4.4" class="fig-bar"/><rect x="234.5" y="150" width="5" height="2.3" class="fig-bar"/><rect x="242.8" y="148.5" width="5" height="1.5" class="fig-bar"/><rect x="251.2" y="150" width="5" height="0.8" class="fig-bar"/><rect x="259.6" y="147.4" width="5" height="2.6" class="fig-bar"/><rect x="267.9" y="150" width="5" height="3.2" class="fig-bar"/><rect x="276.3" y="148.5" width="5" height="1.5" class="fig-bar"/><rect x="284.7" y="148" width="5" height="2" class="fig-bar"/><rect x="293" y="150" width="5" height="3.3" class="fig-bar"/><rect x="301.4" y="141.5" width="5" height="8.5" class="fig-bar"/><rect x="309.8" y="147.2" width="5" height="2.8" class="fig-bar"/><rect x="318.1" y="144.1" width="5" height="5.9" class="fig-bar"/><rect x="326.5" y="150" width="5" height="3.1" class="fig-bar"/><rect x="334.9" y="150" width="5" height="3.7" class="fig-bar"/><rect x="343.2" y="150" width="5" height="1.7" class="fig-bar"/><rect x="351.6" y="150" width="5" height="0.8" class="fig-bar"/><rect x="360" y="146.9" width="5" height="3.1" class="fig-bar"/><rect x="368.3" y="148.8" width="5" height="1.2" class="fig-bar"/><rect x="376.7" y="150" width="5" height="2.2" class="fig-bar"/><rect x="385.1" y="150" width="5" height="4.7" class="fig-bar"/><rect x="393.4" y="150" width="5" height="2.6" class="fig-bar"/><rect x="401.8" y="144" width="5" height="6" class="fig-bar"/><rect x="410.2" y="150" width="5" height="4" class="fig-bar"/><rect x="418.5" y="148.8" width="5" height="1.2" class="fig-bar"/><rect x="426.9" y="147.9" width="5" height="2.1" class="fig-bar"/><rect x="435.3" y="150" width="5" height="7.4" class="fig-bar"/><rect x="443.6" y="149.8" width="5" height="0.8" class="fig-bar"/><rect x="452" y="143.5" width="5" height="6.5" class="fig-bar"/><rect x="460.4" y="150" width="5" height="10" class="fig-bar"/><rect x="468.7" y="150" width="5" height="1.6" class="fig-bar"/><rect x="477.1" y="150" width="5" height="0.8" class="fig-bar"/><rect x="485.5" y="150" width="5" height="4" class="fig-bar"/><rect x="493.8" y="147.5" width="5" height="2.5" class="fig-bar"/><rect x="502.2" y="150" width="5" height="0.8" class="fig-bar"/><rect x="510.6" y="150" width="5" height="7.3" class="fig-bar"/><rect x="518.9" y="145.9" width="5" height="4.1" class="fig-bar"/><rect x="527.3" y="146.7" width="5" height="3.3" class="fig-bar"/><rect x="535.7" y="145.3" width="5" height="4.7" class="fig-bar"/><rect x="544" y="142.9" width="5" height="7.1" class="fig-bar"/><rect x="552.4" y="148.2" width="5" height="1.8" class="fig-bar"/><rect x="560.8" y="149.4" width="5" height="0.8" class="fig-bar"/><rect x="569.1" y="150" width="5" height="6.4" class="fig-bar"/><rect x="577.5" y="147" width="5" height="3" class="fig-bar"/><text x="253.3" y="134" class="fig-lbl" text-anchor="start">no shock</text><text x="78" y="190" class="fig-lbl" text-anchor="middle">T−60</text><text x="245.3" y="190" class="fig-lbl" text-anchor="middle">T−40</text><text x="412.7" y="190" class="fig-lbl" text-anchor="middle">T−20</text><text x="580" y="190" class="fig-lbl" text-anchor="middle">T</text></svg><!--/FIG:e1-histories--></div>
+        <figcaption>Two histories that differ in one day. Only the scaled return is drawn; the other three daily inputs match too.</figcaption>
+      </figure>
+      <p data-role="example"><strong>Running example.</strong> Each day \(t\) brings four numbers \(x_t\): return scaled by a vol estimate known beforehand, vol spread, skew change, term slope. Target: the normalised five-day return on day \(T\). Two ways to hand a model the history:</p>
+      <ul>
+        <li><strong>MLP on stacked days.</strong> Today plus 60 lags = 61 vectors, 244 inputs. It can use the shock, but every lag has its own weights: a detector learned at lag 40 is not reused at lag 41.</li>
+        <li><strong>RNN.</strong> Read the days in order, carry a state \(h_t\) (a learned summary so far), update it every day with one rule:</li>
+      </ul>
+      \[ h_t = \tanh\big(W h_{t-1} + U x_t + b\big), \qquad \hat y_T = v^\top h_T + c \]
+      <ul>
+        <li>\(U x_t\): today's four numbers enter. \(W h_{t-1}\): yesterday's summary carries over.</li>
+        <li>tanh: keeps every component in \((-1, 1)\). Start of window: \(h_{T-61} = 0\).</li>
+        <li>No lag index anywhere: the same \(W\), \(U\), \(b\) process day \(T - 40\) and day \(T - 3\).</li>
+      </ul>
+      <h3>One component through the shock</h3>
+      <p>Recurrent weight 0.9, weight 0.25 on the scaled return \(r_t\), everything else zero; readout with a negative weight (high state = elevated future realised risk = worse for the short straddle):</p>
+      \[ h_t = \tanh(0.9\, h_{t-1} + 0.25\, r_t), \qquad \hat y = 0.1 - 0.4\,h \]
+      <p>For this trace: state 0 the day before, \(r = 4\) on the shock day, zero returns afterwards (simpler than the histories drawn above).</p>
+      \[ \begin{aligned}
+        \text{shock day, } r = 4:\quad & h = \tanh(1) \approx 0.762 & \hat y &\approx -0.205 \\
+        \text{one quiet day later:}\quad & h = \tanh(0.9 \times 0.762) \approx 0.595 & \hat y &\approx -0.138 \\
+        \text{forty quiet days later:}\quad & h \approx 0.007 & \hat y &\approx 0.097
+      \end{aligned} \]
+      <figure>
+        <div class="figscroll"><!--FIG:e1-trace--><svg viewBox="0 0 600 250" role="img" aria-label="State and forecast of the one-unit cell after a four-sigma day: written at 0.762, faded to 0.007 after forty quiet days"><line x1="52" y1="196" x2="288" y2="196" class="fig-grid"/><text x="46" y="200" class="fig-lbl" text-anchor="end">0</text><line x1="52" y1="156" x2="288" y2="156" class="fig-grid"/><text x="46" y="160" class="fig-lbl" text-anchor="end">0.2</text><line x1="52" y1="116" x2="288" y2="116" class="fig-grid"/><text x="46" y="120" class="fig-lbl" text-anchor="end">0.4</text><line x1="52" y1="76" x2="288" y2="76" class="fig-grid"/><text x="46" y="80" class="fig-lbl" text-anchor="end">0.6</text><line x1="52" y1="36" x2="288" y2="36" class="fig-grid"/><text x="46" y="40" class="fig-lbl" text-anchor="end">0.8</text><line x1="52" y1="196" x2="288" y2="196" class="fig-ax"/><line x1="68.5" y1="196" x2="68.5" y2="200" class="fig-ax"/><text x="68.5" y="213" class="fig-lbl" text-anchor="middle">shock</text><line x1="123.3" y1="196" x2="123.3" y2="200" class="fig-ax"/><text x="123.3" y="213" class="fig-lbl" text-anchor="middle">10</text><line x1="178.2" y1="196" x2="178.2" y2="200" class="fig-ax"/><text x="178.2" y="213" class="fig-lbl" text-anchor="middle">20</text><line x1="233.1" y1="196" x2="233.1" y2="200" class="fig-ax"/><text x="233.1" y="213" class="fig-lbl" text-anchor="middle">30</text><line x1="288" y1="196" x2="288" y2="200" class="fig-ax"/><text x="288" y="213" class="fig-lbl" text-anchor="middle">40</text><text x="170" y="230" class="fig-lbl" text-anchor="middle">quiet days after the shock</text><text x="12" y="26" class="fig-lbl" text-anchor="start">state h</text><polyline points="52,196 57.5,196 63,196 68.5,43.7 74,77 79.4,98.1 84.9,113.2 90.4,124.7 95.9,134 101.4,141.6 106.9,148 112.4,153.4 117.9,158.2 123.3,162.3 128.8,165.9 134.3,169 139.8,171.9 145.3,174.4 150.8,176.6 156.3,178.6 161.8,180.3 167.3,181.9 172.7,183.4 178.2,184.6 183.7,185.8 189.2,186.8 194.7,187.7 200.2,188.6 205.7,189.3 211.2,190 216.7,190.6 222.1,191.1 227.6,191.6 233.1,192.1 238.6,192.4 244.1,192.8 249.6,193.1 255.1,193.4 260.6,193.7 266,193.9 271.5,194.1 277,194.3 282.5,194.5 288,194.6" class="fig-s1" fill="none"/><circle cx="68.5" cy="43.7" r="4" class="fig-d1"/><text x="76.5" y="45.7" class="fig-ink" text-anchor="start">0.762</text><circle cx="74" cy="77" r="4" class="fig-d1"/><text x="83" y="83" class="fig-ink" text-anchor="start">0.595</text><circle cx="288" cy="194.6" r="4" class="fig-d1"/><text x="284" y="185.6" class="fig-ink" text-anchor="end">0.007</text><line x1="362" y1="176" x2="588" y2="176" class="fig-grid"/><text x="356" y="180" class="fig-lbl" text-anchor="end">−0.2</text><line x1="362" y1="136" x2="588" y2="136" class="fig-grid"/><text x="356" y="140" class="fig-lbl" text-anchor="end">−0.1</text><line x1="362" y1="96" x2="588" y2="96" class="fig-grid"/><text x="356" y="100" class="fig-lbl" text-anchor="end">0</text><line x1="362" y1="56" x2="588" y2="56" class="fig-grid"/><text x="356" y="60" class="fig-lbl" text-anchor="end">0.1</text><line x1="362" y1="196" x2="588" y2="196" class="fig-ax"/><line x1="377.8" y1="196" x2="377.8" y2="200" class="fig-ax"/><text x="377.8" y="213" class="fig-lbl" text-anchor="middle">shock</text><line x1="430.3" y1="196" x2="430.3" y2="200" class="fig-ax"/><text x="430.3" y="213" class="fig-lbl" text-anchor="middle">10</text><line x1="482.9" y1="196" x2="482.9" y2="200" class="fig-ax"/><text x="482.9" y="213" class="fig-lbl" text-anchor="middle">20</text><line x1="535.4" y1="196" x2="535.4" y2="200" class="fig-ax"/><text x="535.4" y="213" class="fig-lbl" text-anchor="middle">30</text><line x1="588" y1="196" x2="588" y2="200" class="fig-ax"/><text x="588" y="213" class="fig-lbl" text-anchor="middle">40</text><text x="475" y="230" class="fig-lbl" text-anchor="middle">quiet days after the shock</text><text x="322" y="26" class="fig-lbl" text-anchor="start">forecast 0.1 − 0.4h</text><line x1="362" y1="56" x2="588" y2="56" class="fig-ref"/><text x="588" y="50" class="fig-lbl" text-anchor="end">no shock: 0.1</text><polyline points="362,56 367.3,56 372.5,56 377.8,177.9 383,151.2 388.3,134.3 393.5,122.3 398.8,113 404,105.6 409.3,99.5 414.6,94.4 419.8,90.1 425.1,86.3 430.3,83 435.6,80.1 440.8,77.6 446.1,75.3 451.3,73.3 456.6,71.5 461.9,69.9 467.1,68.5 472.4,67.3 477.6,66.1 482.9,65.1 488.1,64.2 493.4,63.4 498.7,62.6 503.9,62 509.2,61.4 514.4,60.8 519.7,60.3 524.9,59.9 530.2,59.5 535.4,59.2 540.7,58.8 546,58.6 551.2,58.3 556.5,58.1 561.7,57.9 567,57.7 572.2,57.5 577.5,57.4 582.7,57.2 588,57.1" class="fig-s1" fill="none"/><circle cx="377.8" cy="177.9" r="4" class="fig-d1"/><text x="385.8" y="183.9" class="fig-ink" text-anchor="start">−0.205</text><circle cx="383" cy="151.2" r="4" class="fig-d1"/><text x="393" y="153.2" class="fig-ink" text-anchor="start">−0.138</text><circle cx="588" cy="57.1" r="4" class="fig-d1"/><text x="584" y="73.1" class="fig-ink" text-anchor="end">0.097</text></svg><!--/FIG:e1-trace--></div>
+        <figcaption>The shock is written into the state (0.762) and fades with every update; the forecast drifts back to its no-shock value 0.1.</figcaption>
+      </figure>
+      <ul>
+        <li>Illustrative weights, not good ones. The feature is signed: a −4σ day gives \(h \approx -0.762\) and <em>raises</em> the forecast to 0.405.</li>
+        <li>For shocks of either sign: feed \(|r_t|\), or learn a combination of biased units.</li>
+      </ul>
+      <div class="take">
+        <strong>Takeaway</strong>
+        <ul>
+          <li>Recurrence turns "which lag?" into "what to remember?".</li>
+          <li>Training chooses the write weight (0.25) and the recurrent weight (0.9). The trajectory they produce sets the tanh slopes, and with them the fading.</li>
+          <li>Your two names: forecasts −0.205 against 0.1 on the shock day, 0.097 against 0.1 forty days on. Attenuated, not erased.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="box ask">
+      <span class="kind">Ask about this</span>
+      <p>Anything unclear in E1 (state and the recurrence)? Ask here; the answer appears under this box.</p>
+      <textarea data-q="Ask: E1 (state and the recurrence)" aria-label="Question about E1"></textarea>
+    </div>
+
+    <div class="box" data-explain="E1b">
+      <p data-role="why">Does one shared rule treat a forty-day-old shock like a twenty-day-old one, and what must training adjust to change how the shock is stored?</p>
+      <figure>
+        <div class="figscroll"><!--FIG:e1-unrolled--><svg viewBox="0 0 620 214" role="img" aria-label="The recurrence unrolled over the window: one cell per day with shared weights, forty updates between the shock day and the forecast"><defs><marker id="arr-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" class="fig-arrow"/></marker><marker id="arr-hl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" class="fig-arrow-hl"/></marker></defs><text x="34" y="96" class="fig-ink" text-anchor="middle">h<tspan dy="4" font-size="9">T−41</tspan><tspan dy="-4" font-size="9"> </tspan></text><text x="34" y="114" class="fig-lbl" text-anchor="middle">= 0</text><line x1="56" y1="92" x2="85.0" y2="92" class="fig-edge" marker-end="url(#arr-ink)"/><text x="71.5" y="84" class="fig-ink" text-anchor="middle">W</text><rect x="87.0" y="72.0" width="66" height="40" rx="6" class="fig-node-hl"/><text x="120" y="90" class="fig-ink" text-anchor="middle">tanh</text><text x="120" y="105" class="fig-lbl" text-anchor="middle">h<tspan dy="4" font-size="9">T−40</tspan><tspan dy="-4" font-size="9"> </tspan></text><line x1="120" y1="154" x2="120" y2="114.0" class="fig-edge" marker-end="url(#arr-ink)"/><text x="126" y="138" class="fig-ink" text-anchor="start">U</text><text x="120" y="170" class="fig-ink" text-anchor="middle">x<tspan dy="4" font-size="9">T−40</tspan><tspan dy="-4" font-size="9"> </tspan></text><text x="120" y="188" class="fig-lbl" text-anchor="middle">+4σ day</text><line x1="153.0" y1="92" x2="197.0" y2="92" class="fig-edge" marker-end="url(#arr-ink)"/><text x="176" y="84" class="fig-ink" text-anchor="middle">W</text><rect x="199.0" y="72.0" width="66" height="40" rx="6" class="fig-node"/><text x="232" y="90" class="fig-ink" text-anchor="middle">tanh</text><text x="232" y="105" class="fig-lbl" text-anchor="middle">h<tspan dy="4" font-size="9">T−39</tspan><tspan dy="-4" font-size="9"> </tspan></text><line x1="232" y1="154" x2="232" y2="114.0" class="fig-edge" marker-end="url(#arr-ink)"/><text x="238" y="138" class="fig-ink" text-anchor="start">U</text><text x="232" y="170" class="fig-ink" text-anchor="middle">x<tspan dy="4" font-size="9">T−39</tspan><tspan dy="-4" font-size="9"> </tspan></text><text x="336" y="96" class="fig-lbl" text-anchor="middle">37 more days</text><line x1="265.0" y1="92" x2="292" y2="92" class="fig-edge" marker-end="url(#arr-ink)"/><line x1="378" y1="92" x2="405.0" y2="92" class="fig-edge" marker-end="url(#arr-ink)"/><text x="392.5" y="84" class="fig-ink" text-anchor="middle">W</text><rect x="407.0" y="72.0" width="66" height="40" rx="6" class="fig-node"/><text x="440" y="90" class="fig-ink" text-anchor="middle">tanh</text><text x="440" y="105" class="fig-lbl" text-anchor="middle">h<tspan dy="4" font-size="9">T−1</tspan><tspan dy="-4" font-size="9"> </tspan></text><line x1="440" y1="154" x2="440" y2="114.0" class="fig-edge" marker-end="url(#arr-ink)"/><text x="446" y="138" class="fig-ink" text-anchor="start">U</text><text x="440" y="170" class="fig-ink" text-anchor="middle">x<tspan dy="4" font-size="9">T−1</tspan><tspan dy="-4" font-size="9"> </tspan></text><line x1="473.0" y1="92" x2="515.0" y2="92" class="fig-edge" marker-end="url(#arr-ink)"/><text x="495" y="84" class="fig-ink" text-anchor="middle">W</text><rect x="517.0" y="72.0" width="66" height="40" rx="6" class="fig-node"/><text x="550" y="90" class="fig-ink" text-anchor="middle">tanh</text><text x="550" y="105" class="fig-lbl" text-anchor="middle">h<tspan dy="4" font-size="9">T</tspan><tspan dy="-4" font-size="9"> </tspan></text><line x1="550" y1="154" x2="550" y2="114.0" class="fig-edge" marker-end="url(#arr-ink)"/><text x="556" y="138" class="fig-ink" text-anchor="start">U</text><text x="550" y="170" class="fig-ink" text-anchor="middle">x<tspan dy="4" font-size="9">T</tspan><tspan dy="-4" font-size="9"> </tspan></text><line x1="550" y1="72.0" x2="550" y2="40" class="fig-edge" marker-end="url(#arr-ink)"/><text x="558" y="60" class="fig-ink" text-anchor="start">v</text><text x="550" y="32" class="fig-ink" text-anchor="middle">ŷ<tspan dy="4" font-size="9">T</tspan><tspan dy="-4" font-size="9"> </tspan> = vᵀh + c</text><path d="M87.0,58 v-8 H473.0 v8" class="fig-brace"/><text x="280" y="42" class="fig-lbl" text-anchor="middle">the same W, U, b at every step: 40 updates between shock and forecast</text></svg><!--/FIG:e1-unrolled--></div>
+        <figcaption>Unrolling: written out day by day, the RNN is a 61-layer feedforward net (drawn here: the part from the shock to the forecast). Every layer uses the same \(W\), \(U\), \(b\) and receives a new day's input.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>Shared rule ≠ same forecast at every age.</strong> A shock 40 days back has passed through 40 updates, one 20 days back through 20. The state can differ (0.762 is already 0.595 after one quiet day).</li>
+        <li><strong>What a 20–60-day window needs from the state:</strong> that the shock happened, and roughly how long ago. Not necessarily in two separate components.</li>
+      </ul>
+      <h3>What training sees: one weight, used 61 times</h3>
+      <p>Take a shared weight \(u\) and label each day's copy \(u_t\). Tying the copies back to one \(u\), their effects add:</p>
+      \[ \frac{dL}{du} = \sum_{t} \frac{\partial L}{\partial u_t} \]
+      <ul>
+        <li>The shock day's copy sits forty layers below the forecast. Its term has to come back through all forty.</li>
+        <li>E2 computes how much of it arrives.</li>
+      </ul>
+      <div class="take">
+        <strong>Takeaway</strong>
+        <ul>
+          <li>Two separate questions from here on: does the state <em>keep</em> the right information, and can training <em>find</em> the update that keeps it?</li>
+          <li>C1 below is about the first; E2 is about the second.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="box ask">
+      <span class="kind">Ask about this</span>
+      <p>Anything unclear about unrolling or shared weights? Ask here; the answer appears under this box.</p>
+      <textarea data-q="Ask: E1 (unrolling and shared weights)" aria-label="Question about unrolling"></textarea>
+    </div>
+
+    <div class="box q">
+      <span class="kind">C1 · Application · can this cell hold the shock?</span>
+      <p>E1's one-component cell, \(h_t = \tanh(w\,h_{t-1} + 0.25\,r_t)\): the +4σ day, then forty quiet days (zero input). With \(w = 0.9\) the 0.762 is down to about 0.007 at lag 40; the forecast is back to 0.097. Effectively forgotten.</p>
+      <p>A colleague: "So a tanh cell cannot remember a forty-day-old event. You would need \(w \ge 1\), and then it blows up."</p>
+      <div class="part">
+        <ul>
+          <li>Givens: state 0 the day before the shock, so the shock day's state is \(\tanh(0.25 \times 4) \approx 0.762\) whatever \(w\) is; then forty days with \(r_t = 0\).</li>
+          <li>Set \(w = 1.5\). Predict the state over those forty quiet days (an argument, no simulation).</li>
+          <li>On day 40 a forecast sees only this state. Compare it with the state the cell would be in had the shock been 20 days ago, or 200, or +2σ instead of +4σ, or absent. Which of these cases can the forecast tell apart, and can it react to a shock that is 20–60 days old but not to an older one?</li>
+        </ul>
+        <textarea data-q="C1" aria-label="Answer to C1"></textarea></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

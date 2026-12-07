@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Session page</title>
+<style>
+:root {
+  --bg: #f5f7f8; --surface: #ffffff; --fg: #1b2328; --muted: #5a6872; --line: #d8dfe3; --axis: #9aa8b0;
+  --accent: #0f6e78; --accent-soft: #e2f1f2; --warn: #8a5a00; --warn-soft: #fbf0da;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+  --display: "Literata", Georgia, serif; --body: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d; --axis: #5a6872;
+  --accent: #5cc2cc; --accent-soft: #173438; --warn: #e6b35a; --warn-soft: #3a2e14;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d; --axis: #5a6872;
+  --accent: #5cc2cc; --accent-soft: #173438; --warn: #e6b35a; --warn-soft: #3a2e14;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--body); }
+.wrap { max-width: 46rem; margin: 0 auto; padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 28px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.25; }
+h1 { font-size: 1.9rem; font-weight: 650; }
+h2 { font-size: 1.35rem; font-weight: 650; }
+h3 { font-size: 1rem; font-weight: 650; font-family: var(--body); }
+p, ol, ul { margin: 0; }
+[hidden] { display: none !important; }
+button.link { background: none; color: var(--accent); padding: 0; font: inherit; text-decoration: underline; }
+ul, ol { padding-left: 1.3rem; display: flex; flex-direction: column; gap: 4px; }
+.eyebrow { font: 500 0.75rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+section { display: flex; flex-direction: column; gap: 14px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.q { border-left: 3px solid var(--accent); }
+.kind { font: 500 0.72rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.ask .kind { color: var(--muted); }
+.take { background: var(--accent-soft); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.part { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--line); padding-top: 10px; }
+textarea { width: 100%; box-sizing: border-box; min-height: 5.5rem; resize: vertical; font: 15px/1.5 var(--body); color: var(--fg);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+.ask textarea { min-height: 3.5rem; }
+textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+button { font: 600 0.95rem var(--body); color: var(--bg); background: var(--accent); border: 0; border-radius: 6px; padding: 10px 16px; cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: default; }
+.status { color: var(--muted); font-size: 0.9rem; }
+code, .mono { font-family: var(--mono); font-size: 0.9em; }
+details.refresher { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+details.refresher > summary { cursor: pointer; padding: 12px 18px; font-weight: 600; }
+details.refresher > .inner { display: flex; flex-direction: column; gap: 14px; padding: 0 12px 12px; }
+.road { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font: 500 0.85rem/1.3 var(--mono); }
+.road span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--muted); }
+.road span.now { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.road span.next { border-style: dashed; color: var(--fg); }
+.road i { font-style: normal; color: var(--muted); }
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; margin: 4px 0 !important; }
+.tablewrap { overflow-x: auto; }
+.nw { white-space: nowrap; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+table.cmp th, table.cmp td { border-top: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+table.cmp th { font-weight: 600; color: var(--muted); }
+figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.figscroll { overflow-x: auto; }
+.figscroll > svg { display: block; width: 100%; min-width: 460px; height: auto; }
+figcaption { font-size: 0.88rem; color: var(--muted); }
+.figscroll > svg text { font: 12px var(--body); }
+.fig-lbl { fill: var(--muted); } .fig-ink { fill: var(--fg); }
+.figscroll > svg text.fig-q { fill: var(--accent); font-size: 20px; font-weight: 600; }
+.fig-ax { stroke: var(--axis); stroke-width: 1; } .fig-grid { stroke: var(--line); stroke-width: 1; }
+.fig-ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; }
+.fig-s1, .fig-s2, .fig-s3 { stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.fig-s1 { stroke: var(--s1); } .fig-s2 { stroke: var(--s2); } .fig-s3 { stroke: var(--s3); }
+.fig-dash { stroke-dasharray: 6 4; }
+.fig-d1, .fig-d2, .fig-d3 { stroke: var(--surface); stroke-width: 2; }
+.fig-d1 { fill: var(--s1); } .fig-d2 { fill: var(--s2); } .fig-d3 { fill: var(--s3); }
+.fig-bar { fill: var(--muted); opacity: 0.55; } .fig-f2 { fill: var(--s2); }
+.fig-node { fill: var(--bg); stroke: var(--axis); } .fig-node-hl { fill: var(--accent-soft); stroke: var(--accent); }
+.fig-edge { stroke: var(--muted); stroke-width: 1.5; } .fig-edge-hl { stroke: var(--accent); stroke-width: 2; }
+.fig-arrow { fill: var(--muted); } .fig-arrow-hl { fill: var(--accent); }
+.fig-brace { fill: none; stroke: var(--muted); stroke-width: 1; }
+.fig-shape { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.fig-shape-hl { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.fig-ghost { fill: none; stroke: var(--line); stroke-dasharray: 3 4; }
+.fig-hl-box { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <p>Earlier on this page: a one-component recurrent cell, \(h_t = \tanh(w\,h_{t-1} + 0.25\,r_t)\) with \(w = 0.9\), fed a normalised daily return \(r_t\). A +4σ day (\(r = 4\)) takes the state from 0 to \(\tanh 1 \approx 0.762\); forty quiet days later it is about 0.007.</p>
+    <h2>E2. Can today's forecast error teach the network what to store forty days earlier?</h2>
+    <div class="box" data-explain="E2a">
+      <p data-role="why"><strong>Why it matters.</strong> The RNN ignores the old shock and over-predicts post-shock return. To fix that, training must discover that a different write on the shock day would have cut today's error. That message travels back through forty updates. How much arrives? Read for what sets the per-day factor: you predict measured curves next.</p>
+      <p data-role="example"><strong>Running example.</strong> E1's one-unit cell, recurrent weight 0.9. Unlike E1's quiet days, the daily inputs now keep the state hovering around ±0.45.</p>
+      <figure>
+        <div class="figscroll"><!--FIG:e2-slope--><svg viewBox="0 0 560 236" role="img" aria-label="The tanh slope one minus h squared against the state: 0.8 at h of 0.45, 0.42 at the shock-day state 0.762, near zero when saturated"><line x1="56" y1="186" x2="540" y2="186" class="fig-grid"/><text x="50" y="190" class="fig-lbl" text-anchor="end">0</text><line x1="56" y1="147" x2="540" y2="147" class="fig-grid"/><text x="50" y="151" class="fig-lbl" text-anchor="end">0.25</text><line x1="56" y1="108" x2="540" y2="108" class="fig-grid"/><text x="50" y="112" class="fig-lbl" text-anchor="end">0.5</text><line x1="56" y1="69" x2="540" y2="69" class="fig-grid"/><text x="50" y="73" class="fig-lbl" text-anchor="end">0.75</text><line x1="56" y1="30" x2="540" y2="30" class="fig-grid"/><text x="50" y="34" class="fig-lbl" text-anchor="end">1</text><line x1="56" y1="186" x2="540" y2="186" class="fig-ax"/><line x1="56" y1="186" x2="56" y2="190" class="fig-ax"/><text x="56" y="203" class="fig-lbl" text-anchor="middle">−1</text><line x1="177" y1="186" x2="177" y2="190" class="fig-ax"/><text x="177" y="203" class="fig-lbl" text-anchor="middle">−0.5</text><line x1="298" y1="186" x2="298" y2="190" class="fig-ax"/><text x="298" y="203" class="fig-lbl" text-anchor="middle">0</text><line x1="419" y1="186" x2="419" y2="190" class="fig-ax"/><text x="419" y="203" class="fig-lbl" text-anchor="middle">0.5</text><line x1="540" y1="186" x2="540" y2="190" class="fig-ax"/><text x="540" y="203" class="fig-lbl" text-anchor="middle">1</text><text x="298" y="220" class="fig-lbl" text-anchor="middle">state h = tanh(input)</text><text x="16" y="20" class="fig-lbl" text-anchor="start">tanh slope 1 − h²</text><polyline points="56,186 58.4,182.9 60.8,179.8 63.3,176.8 65.7,173.8 68.1,170.8 70.5,167.8 72.9,164.9 75.4,162 77.8,159.2 80.2,156.4 82.6,153.6 85,150.8 87.5,148.1 89.9,145.4 92.3,142.7 94.7,140.1 97.1,137.5 99.6,134.9 102,132.4 104.4,129.8 106.8,127.4 109.2,124.9 111.7,122.5 114.1,120.1 116.5,117.8 118.9,115.4 121.3,113.1 123.8,110.9 126.2,108.6 128.6,106.4 131,104.3 133.4,102.1 135.9,100 138.3,98 140.7,95.9 143.1,93.9 145.5,91.9 148,90 150.4,88 152.8,86.2 155.2,84.3 157.6,82.5 160.1,80.7 162.5,78.9 164.9,77.2 167.3,75.5 169.7,73.8 172.2,72.2 174.6,70.6 177,69 179.4,67.5 181.8,65.9 184.3,64.5 186.7,63 189.1,61.6 191.5,60.2 193.9,58.8 196.4,57.5 198.8,56.2 201.2,55 203.6,53.7 206,52.5 208.5,51.4 210.9,50.2 213.3,49.1 215.7,48 218.1,47 220.6,46 223,45 225.4,44 227.8,43.1 230.2,42.2 232.7,41.4 235.1,40.5 237.5,39.8 239.9,39 242.3,38.3 244.8,37.6 247.2,36.9 249.6,36.2 252,35.6 254.4,35.1 256.9,34.5 259.3,34 261.7,33.5 264.1,33.1 266.5,32.6 269,32.2 271.4,31.9 273.8,31.6 276.2,31.3 278.6,31 281.1,30.8 283.5,30.6 285.9,30.4 288.3,30.2 290.7,30.1 293.2,30.1 295.6,30 298,30 300.4,30 302.8,30.1 305.3,30.1 307.7,30.2 310.1,30.4 312.5,30.6 314.9,30.8 317.4,31 319.8,31.3 322.2,31.6 324.6,31.9 327,32.2 329.5,32.6 331.9,33.1 334.3,33.5 336.7,34 339.1,34.5 341.6,35.1 344,35.6 346.4,36.2 348.8,36.9 351.2,37.6 353.7,38.3 356.1,39 358.5,39.8 360.9,40.5 363.3,41.4 365.8,42.2 368.2,43.1 370.6,44 373,45 375.4,46 377.9,47 380.3,48 382.7,49.1 385.1,50.2 387.5,51.4 390,52.5 392.4,53.7 394.8,55 397.2,56.2 399.6,57.5 402.1,58.8 404.5,60.2 406.9,61.6 409.3,63 411.7,64.5 414.2,65.9 416.6,67.5 419,69 421.4,70.6 423.8,72.2 426.3,73.8 428.7,75.5 431.1,77.2 433.5,78.9 435.9,80.7 438.4,82.5 440.8,84.3 443.2,86.2 445.6,88 448,90 450.5,91.9 452.9,93.9 455.3,95.9 457.7,98 460.1,100 462.6,102.1 465,104.3 467.4,106.4 469.8,108.6 472.2,110.9 474.7,113.1 477.1,115.4 479.5,117.8 481.9,120.1 484.3,122.5 486.8,124.9 489.2,127.4 491.6,129.8 494,132.4 496.4,134.9 498.9,137.5 501.3,140.1 503.7,142.7 506.1,145.4 508.5,148.1 511,150.8 513.4,153.6 515.8,156.4 518.2,159.2 520.6,162 523.1,164.9 525.5,167.8 527.9,170.8 530.3,173.8 532.7,176.8 535.2,179.8 537.6,182.9 540,186" class="fig-s1" fill="none"/><circle cx="406.9" cy="61.6" r="4" class="fig-d1"/><text x="416.9" y="57.6" class="fig-ink" text-anchor="start">ordinary days: 0.80</text><circle cx="189.1" cy="61.6" r="4" class="fig-d1"/><text x="179.1" y="57.6" class="fig-ink" text-anchor="end">h ≈ −0.45: same slope</text><circle cx="482.3" cy="120.5" r="4" class="fig-d1"/><text x="472.3" y="138.5" class="fig-ink" text-anchor="end">shock day, h = 0.762: 0.42</text><circle cx="298" cy="30" r="4" class="fig-d1"/><text x="298" y="20" class="fig-ink" text-anchor="middle">h = 0: slope 1</text></svg><!--/FIG:e2-slope--></div>
+        <figcaption>The tanh slope depends on where the state sits: 0.80 on these ordinary days, 0.42 on the shock day, near zero when saturated.</figcaption>
+      </figure>
+      <h3>One day back</h3>
+      <p>Backprop through time (BPTT) = the chain rule on the unrolled net. Today's input held fixed, a small change in yesterday's state moves today's state at the rate</p>
+      \[ \frac{\partial h_t}{\partial h_{t-1}} = w\,(1 - h_t^2) \approx 0.9 \times 0.8 = 0.72 \]
+      <ul>
+        <li>\(w\): carries yesterday's state into today's tanh input.</li>
+        <li>\(1 - h_t^2\): how much of that change survives the tanh. The 0.8 is the figure's "ordinary days" dot (state near ±0.45).</li>
+        <li>The figure's shock-day dot: slope 0.42, so that single day's factor would be 0.9 × 0.42 ≈ 0.38.</li>
+      </ul>
+      <h3>\(k\) days back: one factor per day</h3>
+      \[ \frac{\partial h_T}{\partial h_{T-k}} = \prod_{j=T-k+1}^{T} w\,(1 - h_j^2) \approx 0.72^{k} \]
+      <figure>
+        <div class="figscroll"><!--FIG:e2-decay--><svg viewBox="0 0 600 290" role="img" aria-label="Product of k per-day factors on a log scale: 0.72 per day falls to two millionths by day forty, 1.1 per day grows to 45"><line x1="64" y1="206.6" x2="424" y2="206.6" class="fig-grid"/><text x="58" y="210.6" class="fig-lbl" text-anchor="end">10⁻⁹</text><line x1="64" y1="162.4" x2="424" y2="162.4" class="fig-grid"/><text x="58" y="166.4" class="fig-lbl" text-anchor="end">10⁻⁶</text><line x1="64" y1="118.3" x2="424" y2="118.3" class="fig-grid"/><text x="58" y="122.3" class="fig-lbl" text-anchor="end">10⁻³</text><line x1="64" y1="74.1" x2="424" y2="74.1" class="fig-grid"/><text x="58" y="78.1" class="fig-lbl" text-anchor="end">1</text><line x1="64" y1="30" x2="424" y2="30" class="fig-grid"/><text x="58" y="34" class="fig-lbl" text-anchor="end">10³</text><line x1="64" y1="236" x2="424" y2="236" class="fig-ax"/><line x1="64" y1="236" x2="64" y2="240" class="fig-ax"/><text x="64" y="253" class="fig-lbl" text-anchor="middle">0</text><line x1="184" y1="236" x2="184" y2="240" class="fig-ax"/><text x="184" y="253" class="fig-lbl" text-anchor="middle">20</text><line x1="304" y1="236" x2="304" y2="240" class="fig-ax"/><text x="304" y="253" class="fig-lbl" text-anchor="middle">40</text><line x1="424" y1="236" x2="424" y2="240" class="fig-ax"/><text x="424" y="253" class="fig-lbl" text-anchor="middle">60</text><text x="244" y="270" class="fig-lbl" text-anchor="middle">k = days between the old state and the forecast</text><text x="24" y="20" class="fig-lbl" text-anchor="start">product of k per-day factors (log scale)</text><line x1="64" y1="74.1" x2="424" y2="74.1" class="fig-ref"/><polyline points="64,74.1 70,76.2 76,78.3 82,80.4 88,82.5 94,84.6 100,86.7 106,88.8 112,90.9 118,93 124,95.1 130,97.2 136,99.3 142,101.4 148,103.5 154,105.6 160,107.7 166,109.8 172,111.9 178,114 184,116.1 190,118.2 196,120.3 202,122.4 208,124.5 214,126.6 220,128.7 226,130.8 232,132.9 238,135 244,137.1 250,139.2 256,141.3 262,143.4 268,145.5 274,147.6 280,149.7 286,151.8 292,153.9 298,156 304,158.1 310,160.2 316,162.3 322,164.4 328,166.5 334,168.6 340,170.7 346,172.8 352,174.9 358,177 364,179.1 370,181.2 376,183.3 382,185.4 388,187.5 394,189.6 400,191.7 406,193.8 412,195.9 418,198 424,200.1" class="fig-s1" fill="none"/><polyline points="64,74.1 70,73.5 76,72.9 82,72.3 88,71.7 94,71.1 100,70.5 106,69.9 112,69.3 118,68.7 124,68.1 130,67.4 136,66.8 142,66.2 148,65.6 154,65 160,64.4 166,63.8 172,63.2 178,62.6 184,62 190,61.4 196,60.7 202,60.1 208,59.5 214,58.9 220,58.3 226,57.7 232,57.1 238,56.5 244,55.9 250,55.3 256,54.7 262,54 268,53.4 274,52.8 280,52.2 286,51.6 292,51 298,50.4 304,49.8 310,49.2 316,48.6 322,48 328,47.3 334,46.7 340,46.1 346,45.5 352,44.9 358,44.3 364,43.7 370,43.1 376,42.5 382,41.9 388,41.3 394,40.6 400,40 406,39.4 412,38.8 418,38.2 424,37.6" class="fig-s2" fill="none"/><circle cx="184" cy="116.1" r="4" class="fig-d1"/><text x="192" y="110.1" class="fig-ink" text-anchor="start">1.4×10⁻³</text><circle cx="304" cy="158.1" r="4" class="fig-d1"/><text x="312" y="152.1" class="fig-ink" text-anchor="start">2.0×10⁻⁶</text><circle cx="424" cy="200.1" r="4" class="fig-d1"/><text x="416" y="221.1" class="fig-ink" text-anchor="end">2.8×10⁻⁹</text><circle cx="304" cy="49.8" r="4" class="fig-d2"/><text x="298" y="40.8" class="fig-ink" text-anchor="end">45</text><circle cx="424" cy="37.6" r="4" class="fig-d2"/><text x="418" y="28.6" class="fig-ink" text-anchor="end">304</text><line x1="438" y1="200.1" x2="454" y2="200.1" class="fig-s1"/><text x="460" y="204.1" class="fig-ink" text-anchor="start">0.72 per day</text><text x="460" y="219.1" class="fig-lbl" text-anchor="start">(w = 0.9, slope 0.8)</text><line x1="438" y1="37.6" x2="454" y2="37.6" class="fig-s2"/><text x="460" y="41.6" class="fig-ink" text-anchor="start">1.1 per day</text><text x="460" y="56.6" class="fig-lbl" text-anchor="start">(hypothetical)</text><text x="438" y="78.1" class="fig-lbl" text-anchor="start">1: unchanged</text></svg><!--/FIG:e2-decay--></div>
+        <figcaption>Illustration with every day's factor fixed (not E1's quiet-day run, not the lab's measurement). 0.72 per day leaves 1.4 × 10⁻³ after 20 days and 2 × 10⁻⁶ after 40; 1.1 per day grows to 45.</figcaption>
+      </figure>
+      <h3>The product does double duty</h3>
+      <ul>
+        <li><strong>Forwards:</strong> how much a small change in the state forty days ago still moves today's state.</li>
+        <li><strong>Backwards:</strong> how much of today's error reaches that day.</li>
+        <li>Tiny product → learning the shock-writing update is hard along this trajectory.</li>
+        <li>It does <em>not</em> say whether the event is still encoded: a cell can hold a fact while this product is small.</li>
+      </ul>
+      <h3>When the factor exceeds 1</h3>
+      <ul>
+        <li>1.1 per day: 45 after forty days, 304 after sixty. Old-day contributions can get very large and destabilise the updates.</li>
+        <li>Usual bandage: gradient clipping (rescale a gradient whose norm is too large).</li>
+        <li>Clipping caps an explosion. It cannot restore a signal that has shrunk to 10⁻⁷.</li>
+      </ul>
+      <div class="take">
+        <strong>Takeaway</strong>
+        <ul>
+          <li>Per-day factor = recurrent weight × tanh slope, along the actual trajectory.</li>
+          <li>Forty of them multiplied decide whether today's error can teach the shock day anything.</li>
+          <li>Before trusting an RNN with a 20–60-day effect: ask for its per-day factor along realistic trajectories, not for its recurrent weight. At 0.72 the forty-day-old write gets a signal of order 10⁻⁶.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="box ask">
+      <span class="kind">Ask about this</span>
+      <p>Anything unclear in E2 (BPTT, vanishing and exploding gradients)? Ask here; the answer appears under this box.</p>
+      <textarea data-q="Ask: E2 (BPTT and vanishing gradients)" aria-label="Question about E2"></textarea>
+    </div>
+  </section>
+</main>
+</body>
+</html>

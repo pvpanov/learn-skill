@@ -1,9 +1,31 @@
 <!doctype html><html><body>
 <div class="box" data-explain="D1">
-  <p data-role="why">You are training a small neural network on a few thousand rows, it overfits after a handful of epochs, and you have to decide whether to add dropout or simply stop training earlier. Knowing what dropout actually does tells you when it is worth its cost in training time.</p>
-  <p data-role="example">Take a concrete case: a network with one hidden layer of 100 units, trained with a dropout rate of 0.5, so on every training step each hidden unit is switched off with probability one half and the surviving activations are scaled up by 2.</p>
-  <p>Dropout is equivalent to training an ensemble of \(2^{100}\) separate networks and averaging their predictions at test time, so it gets the full benefit of a very large ensemble for the price of one network. That is why it reduces overfitting so well in the example: the \(2^{100}\) subnetworks each overfit in different ways, and averaging cancels those errors out. At test time you switch every unit back on, and the output is exactly the ensemble average of all the subnetworks.</p>
-  <p>The takeaway for your small network: add dropout of 0.5 on the hidden layer before you try anything else, because an exact ensemble of that size is far stronger than early stopping could ever be, and it costs nothing extra at prediction time.</p>
+  <p data-role="why">You are training a small neural network on a few thousand rows and it overfits after a handful of epochs. Add dropout, or simply stop earlier? Knowing what dropout does tells you when it is worth its cost in training time.</p>
+  <p data-role="example"><strong>Running example.</strong> One hidden layer of 100 units, dropout rate 0.5. On every training step each unit is switched off with probability one half; survivors are scaled up by 2.</p>
+  \[ \tilde h_j = \frac{m_j}{1 - 0.5}\, h_j, \qquad m_j \sim \text{Bernoulli}(0.5) \quad\Rightarrow\quad \tilde h_j \in \{0,\; 2h_j\} \]
+  <figure>
+    <svg viewBox="0 0 460 110" role="img" aria-label="Ten circles standing for the 100 hidden units on one training step: five filled and kept, five hollow and switched off">
+      <text x="20" y="18" font-size="12" fill="currentColor">One training step: each circle = 10 of the 100 hidden units</text>
+      <g fill="currentColor"><circle cx="40" cy="55" r="14"/><circle cx="124" cy="55" r="14"/><circle cx="166" cy="55" r="14"/><circle cx="292" cy="55" r="14"/><circle cx="376" cy="55" r="14"/></g>
+      <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3"><circle cx="82" cy="55" r="14"/><circle cx="208" cy="55" r="14"/><circle cx="250" cy="55" r="14"/><circle cx="334" cy="55" r="14"/><circle cx="418" cy="55" r="14"/></g>
+      <g font-size="11" fill="currentColor"><text x="20" y="96">filled: kept, output x 2</text><text x="250" y="96">dashed: off this step (probability 0.5)</text></g>
+    </svg>
+    <figcaption>The example's hidden layer on one step: about half the 100 units are off, the rest are doubled. A different half is drawn on the next step.</figcaption>
+  </figure>
+  <p>Each on/off pattern in the figure is one subnetwork. Number of patterns:</p>
+  \[ 2^{100} \approx 1.27 \times 10^{30} \]
+  <ul>
+    <li>Dropout is equivalent to training these \(2^{100}\) separate networks and averaging their predictions at test time.</li>
+    <li>So it gets the full benefit of a very large ensemble for the price of one network.</li>
+    <li>The subnetworks each overfit in different ways; averaging cancels those errors out.</li>
+    <li>At test time every unit is switched back on, and the output is exactly the ensemble average of all the subnetworks.</li>
+  </ul>
+  <p><strong>Takeaway for your small network.</strong></p>
+  <ul>
+    <li>Add dropout of 0.5 on the hidden layer before you try anything else.</li>
+    <li>An exact ensemble of that size is far stronger than early stopping could ever be.</li>
+    <li>It costs nothing extra at prediction time.</li>
+  </ul>
 </div>
 <div class="box ask"><textarea data-q="Ask: D1"></textarea></div>
 </body></html>

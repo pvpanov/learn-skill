@@ -254,7 +254,9 @@ What changed, for every topic type:
   model audits facts against evidence; two fresh contexts (blind solve and whole-page read with no key, then the
   key comparison); one revision and one verification round; a script binds the verdicts to the page hash and the
   key hash and labels the session "prepared for owner use".
-- **Feedback states:** open, awaiting-owner, accepted or reopened. Only the owner's quoted words close a row.
+- **Feedback states:** open, awaiting-owner, held, accepted or reopened. Only the owner's quoted words accept a
+  row; `held` (2026-12-10) is a change that stood 2 sessions on a topic of the same type (concept, paper,
+  practical) without a repeat under its rule.
   A complaint gets a replacement decision (capture, classify, amend the owner of that failure, add a regression
   case, remove what it supersedes).
 - **Fixtures:** `scripts/tests/lane-fixtures/` holds the rejected material as small pages with neutral names; what

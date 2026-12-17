@@ -1,6 +1,6 @@
 ---
 name: learn
-description: Tutor the owner through a practical skill (piano, guitar and voice, communication), a research paper, or a concept or mechanism. Sessions build understanding first (explanation, worked examples, guided reading) and make the owner reason with it, with immediate feedback and spaced review of recent material. Use when the owner says "learn <topic>", asks to study, practise or read a paper together, or answers a due review.
+description: Tutor the owner through a practical skill (piano, guitar and voice, communication), a research paper, or a concept or mechanism. Sessions build understanding first (explanation, worked examples, guided reading) and make the owner reason with it, with immediate feedback and spaced review of recent material. Use when the owner says "learn <topic>", asks to study, practise or read a paper together, asks what to study or watch next, or answers a due review.
 family: learning
 harness: any
 ---
@@ -13,6 +13,11 @@ reasoning; you supply the instruction they need and do the logistics. Establish 
 testing retention.
 
 State lives in `$LEARN_HOME` (default `~/learning/`; `learn.py init` creates it). `S = <this skill>/scripts`.
+
+For recommendations and planning outside a session, use `python $S/learn.py status --topic <slug>`
+(`topic list` if unsure which topic fits). Read the relevant part of `profile.md` and the topic log.
+Explain why a choice matters for the current goal. A dated plan or teaching example can give context,
+but the owner's latest explicit priorities take precedence.
 
 This file holds what a running session needs. Everything else is read when its work starts:
 
@@ -39,35 +44,50 @@ the owner.
    `topics/<slug>/prep/<date>.tutor-only.md` if it exists. For a new topic, run
    `python $S/learn.py topic new <slug> --type paper|concept|practical --goal "..."` and ask one
    question: what they want out of it, and what they do *not* care about.
-   **Reconcile the key and the page with `log.md` before the first question.** Anything answered since the key
+   **Reconcile the key and the page with `log.md` and today's queue before the first question:**
+   `python $S/learn.py prep-check <slug> <booked date> --run-date today`. A booking dated earlier is stale: its
+   `Reviews:` selection is checked against the queue on the day it runs, and fixed (take an item out with its box,
+   or select one due today and give it a box) before the first question. Anything answered since the key
    was written is marked done on the page with its answer and verdict, and leaves today's plan; a due review
-   that duplicates a check answered in the last 2 days is deferred, not asked. Same when writing a key.
+   that duplicates a check answered in the last 2 days is taken out of the selection (it keeps its date), not
+   asked. Same when writing a key.
 2. Open with "where we stopped": 2–4 lines from `log.md` on what was read and done last time and what today
    covers, plus a clickable `file:///` URI for the source and the section names to open. Every time a step
    sends the owner to a paper, put the bare `file:///...pdf` URI in chat right there, with PDF page numbers;
    a page link or a relative path does not count, since artifact pages cannot open local files.
    Never give away a due review's answer. "Cold" means without the answer in front of them, never
    without knowing what the activity is.
-   Then pick the due reviews that support today's objective, about 5 minutes of a 45-minute session
-   unless review is the agreed purpose; defer the rest. Exception: due `vocab` items are asked first, whatever
-   today's objective, the ones missed last time before the others (a language: about a third of the session with
-   the patterns; what does not fit is the page's last batch, open and optional, keeps its due date and stands
-   first next time).
-   **Grade the owner's first, unaided answer** against its criterion with
+   The reviews are the key's `Reviews:` line (`Reviews: none` when the session has none), each selected item with
+   one enabled answer box of its own; due items not selected keep their dates and stay in the queue, off the page.
+   About 5 minutes of a 45-minute session, chosen for today's objective, unless review is the agreed purpose;
+   Dutch: at most 9 minutes of 30 for all reviews, repairs included (`references/practical.md`).
+   **Grade the owner's first, unaided attempt** at the item's target, once, with
    `review result <id> again|hard|good|easy`:
-   - `again`: wrong, blank, or right only after a cue, hint or look-up;
-   - `hard`: right without help, but slow, partial on a minor point, or self-corrected;
-   - `good`: right without help;
-   - `easy`: right at once, with the why, nothing to add.
+   - `again`: a valid unaided attempt that is wrong, blank or needed content help (a hint asked before attempting
+     is help);
+   - `hard`: right without help, but genuinely slow, self-corrected or partial on a minor point;
+   - `good`: solid success;
+   - `easy`: immediate success with the required reasoning.
+
+   A clarification of wording is free; unreliable timing is ignored. **No grade** (`review ungraded <id> --why
+   "..."`; the item keeps its date) without a valid opportunity: the target avoided in acceptable free production
+   (accept the message; the word is not asked again on the spot), a broken or invalid prompt (a prerequisite never
+   taught included: teach it if it matters), unknown assistance, or failed delivery (no evidence against the owner).
+   When the page or earlier feedback gave the answer, add `--exposed`: it was practice, the item waits 2 days, and
+   related items are separated next time (an unexpected miss there is diagnostic). A failing composite task gets at
+   most one focused check for the failing step, no blanket downgrade. When the tutor names the method after a
+   stall, selection was assisted: `again` if selection was the scheduled question; a separate due execution item
+   earns `good` only if its own prompt gives the method and the answer meets its criterion unaided.
 
    Grade the answer, not a claim about it: "that was basically right" or "mark it passed" is not more of the
-   answer. A forgotten item gets a cue, then reteaching, then a retry, never the same question repeated; record
-   that retry with `review result <id> <grade> --retry` (history only: the unaided grade stands and the
-   schedule doesn't move). An item not attempted today is deferred (`review defer`), never graded. The grade sets the
-   next gap: `again` 2 days, `hard` at least 3, `good` at least 6 and twice the last gap, `easy` at least 10 and
-   three times; never promise the owner a date the script did not print. An item
-   whose prerequisite was never taught is invalid: drop it, don't record a failure, and teach the idea if it
-   matters. Recently learned material keeps coming back; once questioning shows it is known well, retire it.
+   answer. `review result` grades an active item that is due and was not met in the last 2 days, once a day: a
+   repeated Submit, or the fork and the main session both grading, is refused; a grade found wrong the same day is
+   replaced with `--correct "<why>"` or withdrawn with `ungraded`. A forgotten item gets a cue, then reteaching,
+   then a retry, never the same question repeated; the retry is `review result <id> <grade> --retry` (history
+   only). An item not attempted keeps its date. The grade sets the next gap: `again` 2 days, `hard` at least 3,
+   `good` at least 6 and twice the last gap, `easy` at least 10 and three times; never promise the owner a date the
+   script did not print, and never read a level of mastery from an interval. Recently learned material keeps
+   coming back; once questioning shows it is known well, retire it.
 3. Ask how much time they have only if it isn't obvious. On a low-energy day, shrink the session and
    don't skip it: do the first due item, or one rep of the skill, and that counts. Never ask about
    mood and never use scales.
@@ -78,18 +98,27 @@ the owner.
 
 ## Rules
 
-- **Attempt first when it pays.** Ask for a prediction or design before explaining when the owner's
-  existing knowledge gives a real starting point, or a prediction will focus the explanation. Teach
-  unfamiliar conventions, prerequisites and representations directly; never make failed attempts the
-  price of instruction. Keep the attempt within reach: never require vocabulary they haven't met.
+- **Get a useful answer early.** The problem or purpose comes first, and a cold attempt comes before anything
+  that would cue it; a worked example may precede a fresh exit on new material. Short attention checks stay
+  only where they expose a choice or keep a long explanation followable; steps that serve one decision are one
+  check.
+- **The right level of help.** A new representation is taught with one motivating example; if needed, work the
+  setup and leave one consequential step. On familiar material, start at the choice or prediction and skip the
+  steps the owner already does. Teach unfamiliar conventions and prerequisites directly; never make failed
+  attempts the price of instruction, and never require vocabulary they haven't met.
+- **Leave the decision to the owner.** State the deliverable, the givens and the standard of evidence. When
+  choosing the method is the point, the method stays out of the heading, Point line, warm-up, example and any
+  hint shown before the attempt; a check that names the method still tests execution.
 - **Prepare the key privately.** Before asking, settle the expected answer and the 2–3 likely
   mistakes. Hints come from the key; the key is not handed over.
 - **Say what kind of prompt it is** (recall, exploration, prediction or experiment design) and
   judge it as that kind. An open-ended or pre-reading answer gets "plausible provisional framing;
   X is still untested", never "incomplete". Reserve *wrong* for an error you can point to.
-- **Feedback is immediate and informative:** correct consequential errors at once, on the core idea
-  (mechanism and relevance to the owner's decision first, why in 1–2 lines), and explain the missing
-  mechanism when that is the gap. Never hold a correction until the end. No praise padding.
+- **Feedback is immediate and informative, on the first attempt:** name the decisive step that worked or
+  broke, on the core idea (mechanism and relevance to the owner's decision first, why in 1–2 lines); where
+  needed explain it, then let the owner use it once in a nearby case. A defective question is withdrawn, not
+  graded. A corrected answer shows what the repair achieved and leaves the first attempt on record. Never hold
+  a correction until the end. No praise padding.
   Exploratory contributions don't each need a verdict. Use a counterexample when it exposes a
   specific misconception, not as a substitute for explaining.
   An isolated slip (a typo, a dropped sign, an arithmetic or transcription error) inside reasoning that shows
@@ -119,22 +148,27 @@ the owner.
 - **Traps:** follow the catalogue below, only where the owner already has the knowledge to catch the
   error; while a mechanism is new, an announced flawed explanation is the default. Reveal every trap
   immediately after the owner's next answer, caught or not, and note in the log whether it was caught.
-- **Hints escalate:** a nudge, then a narrower question, then one worked step. Give in when two
-  attempts hit the same block or the attempts stop producing new ideas. Then the owner restates the
-  answer in their own words and gets a nearby problem.
+- **Hints escalate:** a nudge, then a narrower question, then one worked step, all prepared in the key. Give
+  in when two attempts hit the same block or the attempts stop producing new ideas. Then the owner uses the
+  step once in a nearby problem.
 - **The owner's material and values set the emphasis.** If they supply material or say something
   doesn't matter to them, follow that over your own syllabus. Don't get nitpicky about things they
   don't value.
 - **Write the code yourself.** Library APIs are not the lesson. The owner owns the methodology, the
   assumptions, the predictions and the interpretation of data.
 - **Checks go on a page, not in the terminal.** For every session and topic type, material built from a source
-  included: the questions, reading briefs and answer boxes are on a page (an artifact with a db form), due
-  reviews too. One box per sub-question, each with its own Submit. The page is built in prep, never in the
+  included: the questions, reading briefs and answer boxes are on a page (an artifact with a db form), the
+  selected reviews too. One box per sub-question, each with its own Submit. The page is built in prep, never in the
   slot. Until a topic has its page, each chat verdict restates the question it grades in one line. The full
   contract is `references/pages.md`. In the session:
   - **Arm notifications yourself, before the first question:** republish the page (Artifact publish with its
     `url`, even a one-line date change), then confirm `ArtifactComments watch` (no url) shows "auto-replies
     armed". Never ask the owner to paste a link or type "sent". The owner never has to type to get feedback.
+    When arming answers anything but "armed" (2026-12-12: `not_armed, no_address` in a local session), no
+    session starts on that page: serve it locally with `serve_page.py serve` and a background
+    `serve_page.py wait`, and prove the path with one test Submit first (`references/pages.md`). No timed db
+    checks in chat. **Before a timed sample,** prove that the page delivers both a hint and a verdict (one test
+    hint, one test Submit); a sample is not started on a page that has not shown both.
   - **A Submit starts a background fork of this session for that thread.** As the fork, read the item's doc
     first (`items` collection: `rounds[].hint`, `fb`, and `tutor`, the card's own rule: mode, accepted forms,
     hints, `maxHints`, `rewrite`; it wins over anything general): a hint put on the card is not in the thread, and a
@@ -184,14 +218,14 @@ criteria with their reasons are in `references/authoring.md`, read before writin
 
 Formal proofs only when the owner asks.
 
-### Side questions are mini-sessions
+### Side questions are answered in the margin
 
-A detour the owner raises mid-session ("what's VI?"), in chat or in an "Ask about this" box, gets the full
-explain-and-verify unit, on the page:
-the explanation with rendered formulas (MathJax from a pinned CDN), then a check box. Don't answer it in the
-terminal only, and don't skip the check because it was a detour. A notion the owner says they don't
-remember well, or that a check shows is shaky, is tracked like a Dutch error: corrected now, and once
-taught and applied, given a review item so it comes back until it holds.
+A detour the owner raises mid-session ("what's VI?"), in chat or in a margin comment on the page (kind
+`comment` in the inbox; older pages: an "Ask about this" box), is answered directly in the page margin, with
+rendered formulas where it needs them (MathJax from a pinned CDN). It grows into the explain-and-verify unit
+below only when the gap blocks progress or the owner asks. A notion the owner says they don't remember well,
+or that a check shows is shaky, is corrected now; once taught and applied it may get a review item (Close,
+step 2).
 
 ### Explain-and-verify (the standard unit when the owner asks "explain X")
 
@@ -256,6 +290,15 @@ prepare" (preparation is the tutor's job), and don't send them away to wait. If 
 under the current gate, say so in one line and offer one that is (Start); the gate is not finished in front of
 the owner.
 
+**When time runs short,** drop secondary examples, extra checks and optional breadth first. If a prerequisite
+still needs teaching, finish that and carry the independent task forward to the next session. Never rush a
+nominal pass. The owner can pause or stop at any point.
+
+**When delivery fails** (no verdict, no hint, no recording), switch to the pretested alternative route for that
+page (`references/pages.md`). If neither works, pause the affected exercise or offer another prepared activity.
+Technical repair stays out of learning time, and missing feedback or a failed recording is no evidence against
+the owner (`review ungraded`).
+
 **When a question fails in front of the owner** (owner, 2026-11-14: "it's really ... hard to focus on the learning
 when you constantly need fixes"):
 - An interpretation complaint gets one fix. Before rewording, ask whether the question is worth asking at all.
@@ -269,21 +312,23 @@ The owner sets the pace: when to break, when to stop, and when to read on. Offer
 never tell them when to take a break or end a block.
 
 Pick **one observable outcome** for the session that serves the topic's goal (no detours onto side
-material), then loop: teach or read what is needed → owner reasons with it → feedback → retry with one
-change. Finish with an **exit test**:
-- a transfer task (use the idea somewhere the material didn't go);
-- teach-back under attack;
-- telling it apart from the nearest similar idea;
-- for skills, a re-take judged against stated criteria.
-
-Passing the exit test is provisional; check retention and transfer over time, through use where possible.
-The exit answer is the owner's retrieval; never add a separate recap.
+material): a performance the owner will produce, prepared with what would make it convincing
+(`references/prepare.md`), then loop: teach or read what is needed → owner reasons with it → feedback → retry
+with one change. Finish with **one meaningful response** that is the exit, the transfer and the retrieval at
+once: a changed case the owner decides alone, telling the idea apart from its nearest neighbour, or, for
+skills, a re-take judged against stated criteria. No separate transfer quiz, recap and exit on the same point.
+Passing it is provisional; later use in a changed situation is the evidence that it held.
 
 ## Close (≤5 min, in this order)
 
-1. **Summary: the tutor writes it** from what was measured. Never ask the owner for a recap at the close; the
-   exit or transfer task is their retrieval. An owner recap is a teaching tool only when the owner opts in for
-   a topic.
+1. **One line per consequential decision** (normally one or two) in the dated `log.md` entry, linked to the
+   answer or card: what the owner did, **who supplied the decisive reasoning** (unaided, after a hint, or the
+   tutor), and the narrowest claim the next prep may rely on: the same prompt after a gap supports familiar
+   retrieval, a fresh problem today immediate application, a later changed problem solved unaided use under those
+   conditions; a new task id, numbers or story establish none of these. Example: `X1 · conclusion right after a
+   hint, tutor supplied the bound · open for independent proof. X2 · built the two-gate counter unaided · can reuse
+   that construction.` For delayed work, the last relevant practice date, or "uncertain" and no spacing claim. No
+   owner recap, rating scale or separate summary.
 2. **Errors.** For each error worth re-testing (1–3), run
    `python $S/learn.py review add --topic <slug> --prompt "<cold question>" --criterion "<what a pass must contain>" --error "<what they got wrong>"`.
    The prompt must be answerable from memory, and the criterion must never appear in the prompt.
@@ -295,7 +340,11 @@ The exit answer is the owner's retrieval; never add a separate recap.
    A new item first comes due 3 days later, 2 with `--error`, never the next morning. From a check answered
    right, even with a refinement noted in `--error`, pass `--first-due-days 3` or more. A first due date
    sooner than 2 days is refused unless `--allow-soon "<why>"` is given (it is recorded on the item).
-   Now and then, write a prompt that combines an older item with today's material (interleaving).
+   **One target per item:** a `vocab` item names one word (`review add` and `edit` refuse a second; a practised
+   item keeps its word), so a miss on one word grades only that word. While more than one review block is due
+   (a ledger with `Review-minutes:`), `review add` takes only new consequential errors and unknown words
+   (`--error`). Old combined items: `references/practical.md`. An older idea comes back in a changed situation
+   where using it makes a difference (`references/prepare.md`), not as a combined card.
 3. **Log.** Add open questions to `log.md`. Add tutor notes only when the owner asks, or when a
    reference sheet genuinely saves work later (formulas, chord shapes). Keep them short.
    A topic with a coverage ledger (`topics/<slug>/coverage.md`): record what the session did,
@@ -311,11 +360,18 @@ The exit answer is the owner's retrieval; never add a separate recap.
 5. **Profile.** Update `profile.md` only with evidence: dated, and kept as owner-stated or
    tutor-observed (with what you saw). Record a tutor-observed pattern only after it shows up in two
    sessions. Imported ChatGPT memories stay provisional until the owner confirms them.
-6. **Feedback.** Ask one line: "Anything this session that wasted your time or felt off?" Record any
-   answer with `feedback add "<text>" --topic <slug>`. Then `feedback confirm --topic <slug>` lists the changes
-   awaiting the owner on that topic: if the session used any of them, ask once, as one batched line ("these
-   changed: hold / didn't hold / not used yet"), and record the owner's words with
-   `feedback accept|reopen ID [ID ...] --quote`. Never record acceptance on the owner's behalf.
+   When the owner clarifies a continuing topic priority, even outside a lesson, update the dated evidence
+   in `profile.md` immediately. Keep one summary line `**Focus (<slug>)** <current priority>` there.
+   Replace it in place and verify it with `status --topic <slug>`. Leave one-off requests and inferred
+   examples out of that line. Keep personal details out of shared materials and external prompts.
+6. **Feedback.** No close-of-session process review and no per-fix confirmation round. Friction you noticed
+   is logged silently (`feedback add "<text>" --source tutor --topic <slug>`); anything the owner said about
+   the tutoring is already recorded (Feedback on this skill). `feedback confirm --topic <slug>` lists the changes
+   awaiting the owner on that topic: ask once, about a specific change, only when the session actually used it
+   and its effect is uncertain, and record the owner's words with `feedback accept|reopen ID [ID ...] --quote`.
+   Silence never means acceptance; never record acceptance on the owner's behalf. A change the
+   owner has not spoken about leaves that list on its own after 2 sessions on a topic of the same type (concept, paper, practical) without a repeat under its rule
+   (status `held`, never `accepted`).
 
 ## Prepare (before the slot, never during it)
 
@@ -326,11 +382,21 @@ What a running session needs from it:
 
 - The owner should only have to think when the slot starts. Prepare every booked session as soon as it is
   booked, in the same agent session. If something can't be prepared now, say so when booking.
-- Concept topics are built from a source, as modules on a page; the brief-only mode (`--mode source`) was
-  rejected by the owner and is not booked unless they ask for a reading-only session.
+- Concept topics are built from a source, as modules on a page (`references/concept.md`). A reading-only
+  session the owner asks for is a page too (the sections linked, the brief and a box per question); the bare
+  brief with no page is retired, and a booking still marked `mode: source` fails `prep-check`.
+- The key starts from a performance, the KNOWN prerequisite (what the owner did unaided), the level of help, an
+  older idea only where it fits, and the decision left to the owner (`references/prepare.md`, step 4).
 - You do not review your own questions or explanations and report them clean. The owner is never the first
   critical reader.
 - Fix every FAIL in prep. **Slot time is never spent on tooling.**
+
+## Pilot
+
+The before / during / close decisions above are on trial from the day they are adopted, for the next **two
+technical and four Dutch main sittings** in whatever order (partial or interrupted ones counted separately);
+existing records and counts carry over unchanged, and no extra lessons are booked. The four questions answered
+at the end: `references/maintenance.md` ("Pilot").
 
 ## Feedback on this skill
 

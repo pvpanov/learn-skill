@@ -1,0 +1,131 @@
+<title>Section</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- learn study page, stateful-nets session 2 (2026-11-15; parts 3 and 4 prepared 2026-11-16). Built from Goodfellow
+     ch. 10 (10.7, 10.9, 10.10) and Pascanu et al. 2013 (1.1, 2.1) plus the lab's measured numbers.
+     Figures: lab/make_s2_figures.py; numbers of parts 3 and 4: lab/s3_numbers.py. -->
+<style>
+/* Layout: one reading column of note boxes; each idea is followed by its ask box and its question. */
+:root {
+  --bg: #f5f7f8; --surface: #ffffff; --fg: #1b2328; --muted: #5a6872; --line: #d8dfe3;
+  --accent: #0f6e78; --accent-soft: #e2f1f2;
+  --body: system-ui, sans-serif; --mono: Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d;
+  --accent: #5cc2cc; --accent-soft: #173438; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d;
+  --accent: #5cc2cc; --accent-soft: #173438; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--body); }
+.wrap { max-width: 68rem; margin: 0 auto; padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 28px; }
+h1, h2, h3 { margin: 0; line-height: 1.25; text-wrap: balance; }
+h3 { font-size: 1rem; }
+p, ol, ul { margin: 0; }
+a { color: var(--accent); }
+.eyebrow { font: 500 0.75rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.src { color: var(--muted); font-size: 0.9rem; }
+section { display: flex; flex-direction: column; gap: 14px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.q { border-left: 3px solid var(--accent); }
+.q .kind, .ask .kind { font: 500 0.72rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.ask .kind { color: var(--muted); }
+.eg { background: var(--accent-soft); border-radius: 6px; padding: 8px 12px; }
+.part { display: flex; flex-direction: column; gap: 8px; }
+textarea { width: 100%; box-sizing: border-box; min-height: 5.5rem; resize: vertical; font: 15px/1.5 var(--body); color: var(--fg);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+.ask textarea { min-height: 3.2rem; }
+textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+button { font: 600 0.95rem var(--body); color: var(--bg); background: var(--accent); border: 0; border-radius: 6px; padding: 10px 16px; cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: default; }
+.status { color: var(--muted); font-size: 0.9rem; }
+ul, ol { padding-left: 1.3rem; display: flex; flex-direction: column; gap: 4px; }
+figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+figure > svg { display: block; max-width: 100%; height: auto; color: var(--fg); }
+figure svg text { font-family: var(--body); }
+figcaption { color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+.fig-axis { stroke: var(--fg); stroke-width: 1; fill: none; }
+.fig-grid { stroke: var(--line); stroke-width: 1; fill: none; }
+.fig-mark { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; fill: none; }
+.fig-tick { fill: var(--muted); font-size: 11px; }
+.fig-val { fill: var(--fg); font-size: 12px; font-weight: 600; }
+.fig-lbl { fill: var(--fg); font-size: 12px; }
+.s-main { stroke: var(--fg); stroke-width: 2; fill: none; }
+.s-main-dot { fill: var(--fg); stroke: none; }
+.s-hl { stroke: var(--accent); stroke-width: 2.5; fill: none; }
+.s-hl-dot { fill: var(--accent); stroke: none; }
+.s-ref { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; fill: none; }
+.s-ref-dot { fill: var(--muted); stroke: none; }
+.disc-w { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.disc-unit { fill: none; stroke: var(--muted); stroke-width: 1; }
+.disc-leak { fill: var(--accent); stroke: var(--accent); fill-opacity: 0.35; stroke-width: 1.5; }
+.fig-node { fill: var(--surface); stroke: var(--fg); stroke-width: 1.5; }
+.flow { stroke: var(--fg); stroke-width: 1.5; fill: none; }
+.flow-hl { stroke: var(--accent); stroke-width: 4; fill: none; }
+.fig-head { fill: var(--fg); }
+.fig-head-hl { fill: var(--accent); }
+.tablewrap { overflow-x: auto; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+table.cmp th, table.cmp td { border-top: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+details.ref > summary { cursor: pointer; font: 500 0.75rem/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 10px 0; }
+.refbody { display: flex; flex-direction: column; gap: 28px; padding-top: 14px; }
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; margin: 4px 0 !important; }
+/* wide column (owner, 2026-12-10, f152): the column uses the window; on a wide window the column and the
+   comment rail to its right are centred together, so notes still fit beside the text */
+@media (min-width: 1100px) {
+  .wrap { max-width: min(68rem, calc(100vw - 400px));
+    margin-left: max(0px, calc((100vw - min(68rem, 100vw - 400px) - 384px) / 2)); margin-right: auto; }
+}
+figure svg, figure img, figure canvas { max-width: min(100%, 46rem); }
+</style>
+
+<body>
+<div class="wrap">
+  <section>
+    <span class="eyebrow">Part 4 · new</span>
+    <h2>Keep and write: tied by one gate, or set by two</h2>
+    <p class="src">From <a href="https://www.deeplearningbook.org/contents/rnn.html">Deep Learning, section 10.10.2</a> (book pages 407–408).</p>
+    <div class="box" data-explain="P4">
+      <h3>The variance example of part 3, done by one gated recurrent unit</h3>
+      <ul>
+        <li>Event indicator \(e_t \in \{0, 1\}\), equal to 1 on an earnings day. Daily feature \(y_t \in [-1, 1]\), for instance a scaled squared return.</li>
+        <li>Prescribe the unit's new content as the feature itself, \(\tilde c_t = y_t\) (a simplification that isolates the gate; a trained unit computes \(\tilde c_t\) with a tanh), and let the gate read only \(e_t\):
+          \[ h_t = u_t\, h_{t-1} + (1 - u_t)\, y_t, \qquad u_t = \sigma(2.75 - 10\, e_t) \]</li>
+        <li>Ordinary day, \(e_t = 0\): \(u_t = \sigma(2.75) = 0.94\), the constant \(\alpha\) of part 3, so \(h_t = 0.94\, h_{t-1} + 0.06\, y_t\): the fixed-decay average.</li>
+        <li>Event day, \(e_t = 1\): \(u_t = \sigma(-7.25) = 0.0007\), so \(h_t = 0.0007\, h_{t-1} + 0.9993\, y_t\). The old level is dropped and the average restarts from that day's value.</li>
+      </ul>
+      <figure>
+        <!--FIG:event-trace--><svg viewBox="0 0 520 292" role="img" aria-label="Feature level stepping from 0.2 to 0.9 on day 6, tracked by a fixed 0.94 average and by the gated unit"><line x1="58" y1="250.0" x2="442" y2="250.0" class="fig-grid"/><text x="50" y="254.0" text-anchor="end" class="fig-tick">0</text><line x1="58" y1="192.0" x2="442" y2="192.0" class="fig-grid"/><text x="50" y="196.0" text-anchor="end" class="fig-tick">0.25</text><line x1="58" y1="134.0" x2="442" y2="134.0" class="fig-grid"/><text x="50" y="138.0" text-anchor="end" class="fig-tick">0.5</text><line x1="58" y1="76.0" x2="442" y2="76.0" class="fig-grid"/><text x="50" y="80.0" text-anchor="end" class="fig-tick">0.75</text><line x1="58" y1="18.0" x2="442" y2="18.0" class="fig-grid"/><text x="50" y="22.0" text-anchor="end" class="fig-tick">1</text><text x="58.0" y="266" text-anchor="middle" class="fig-tick">1</text><text x="124.2" y="266" text-anchor="middle" class="fig-tick">6</text><text x="190.4" y="266" text-anchor="middle" class="fig-tick">11</text><text x="256.6" y="266" text-anchor="middle" class="fig-tick">16</text><text x="322.8" y="266" text-anchor="middle" class="fig-tick">21</text><text x="389.0" y="266" text-anchor="middle" class="fig-tick">26</text><line x1="58" y1="250" x2="442" y2="250" class="fig-axis"/><line x1="58" y1="18" x2="58" y2="250" class="fig-axis"/><line x1="124.2" y1="18" x2="124.2" y2="250" class="fig-mark"/><text x="250.0" y="284" text-anchor="middle" class="fig-tick">day</text><path d="M58.0,203.6 L111.0,203.6 L124.2,41.2 L442.0,41.2" class="s-ref"/><line x1="236" y1="202" x2="264" y2="202" class="s-ref"/><text x="270" y="206" class="fig-tick">feature y</text><path d="M58.0,203.6 L71.2,203.6 L84.5,203.6 L97.7,203.6 L111.0,203.6 L124.2,193.9 L137.4,184.7 L150.7,176.1 L163.9,168.0 L177.2,160.4 L190.4,153.2 L203.7,146.5 L216.9,140.2 L230.1,134.3 L243.4,128.7 L256.6,123.4 L269.9,118.5 L283.1,113.9 L296.3,109.5 L309.6,105.4 L322.8,101.5 L336.1,97.9 L349.3,94.5 L362.6,91.3 L375.8,88.3 L389.0,85.5 L402.3,82.8 L415.5,80.3 L428.8,78.0 L442.0,75.8" class="s-main"/><line x1="236" y1="220" x2="264" y2="220" class="s-main"/><text x="270" y="224" class="fig-tick">fixed keep fraction 0.94</text><path d="M58.0,203.6 L71.2,203.6 L84.5,203.6 L97.7,203.6 L111.0,203.6 L124.2,41.3 L137.4,41.3 L150.7,41.3 L163.9,41.3 L177.2,41.3 L190.4,41.3 L203.7,41.3 L216.9,41.3 L230.1,41.3 L243.4,41.3 L256.6,41.3 L269.9,41.3 L283.1,41.3 L296.3,41.3 L309.6,41.2 L322.8,41.2 L336.1,41.2 L349.3,41.2 L362.6,41.2 L375.8,41.2 L389.0,41.2 L402.3,41.2 L415.5,41.2 L428.8,41.2 L442.0,41.2" class="s-hl"/><line x1="236" y1="238" x2="264" y2="238" class="s-hl"/><text x="270" y="242" class="fig-tick">gated unit, u = σ(2.75 − 10 e)</text><circle cx="256.6" cy="123.4" r="3.5" class="s-main-dot"/><text x="264.6" y="139.4" class="fig-val">0.55</text><circle cx="124.2" cy="41.3" r="3.5" class="s-hl-dot"/><text x="90.2" y="35.3" class="fig-val">0.90</text></svg><!--/FIG:event-trace-->
+        <figcaption>The feature \(y_t\) steps from 0.2 to 0.9 on day 6, the event day (dotted line); all three curves sit at 0.2 before it. Fixed keep fraction 0.94: at 0.55 ten days later. Gated unit: at 0.90 on the event day.</figcaption>
+      </figure>
+      <h3>Before trusting a gate on a low-signal series</h3>
+      <ul>
+        <li><strong>Timing.</strong> \(e_t\) must be known when step \(t\) is computed. An announcement after the close belongs to the next step's inputs; otherwise the reset uses information the forecast did not have.</li>
+        <li><strong>What enters the memory is the product, not the gate:</strong> \((1 - u_t)\, \tilde c_t\) in the gated recurrent unit above, \(g_t\, c_t\) in the LSTM cell. A gate near 1 times a content near 0 writes almost nothing. Read a chart of a gate together with the product.</li>
+        <li><strong>A baseline the extra gates can lose to.</strong> On the same forward dates and the same inputs, compare: the constant \(\alpha\); the two-parameter event gate \(u_t = \sigma(b + w\, e_t)\) of this part; the full cell. Report event-window days and ordinary days separately.</li>
+      </ul>
+    </div>
+    <div class="box q">
+      <span class="kind">X1 · Construct or refute</span>
+      <div class="part">
+        <p>One gated recurrent unit with a scalar state: \(h_t = u_t\, h_{t-1} + (1 - u_t)\, \tilde c_t\), \(h_0 = 0\). At every step you may choose any \(u_t \in [0, 1]\) and any \(\tilde c_t \in [-1, 1]\), as functions of \(e_t\) and \(h_{t-1}\), where \(e_t \in \{0, 1\}\) is 1 on an event day.</p>
+        <p>Target, the number of days since the last event day: \(d_0 = 0\), and for \(t \ge 1\): \(d_t = 0\) if \(e_t = 1\), \(d_t = d_{t-1} + 1\) if \(e_t = 0\).</p>
+        <p>Give \((u_t, \tilde c_t)\) with \(h_t = d_t\) for every \(t\) and every sequence \(e_1, e_2, \dots\), or prove that no choice does it.</p>
+        <textarea data-q="X1" id="x1" aria-label="Answer to X1"></textarea>
+      </div>
+    </div>
+    <div class="box q">
+      <span class="kind">X2 · Construct or refute</span>
+      <div class="part">
+        <p>One LSTM cell state, scalar: \(s_t = f_t\, s_{t-1} + g_t\, c_t\), \(s_0 = 0\). At every step you may choose any \(f_t \in [0, 1]\), \(g_t \in [0, 1]\) and \(c_t \in [-1, 1]\), as functions of \(e_t\), where \(e_t \in \{0, 1\}\) is 1 on an event day.</p>
+        <p>Same target, the number of days since the last event day: \(d_0 = 0\), and for \(t \ge 1\): \(d_t = 0\) if \(e_t = 1\), \(d_t = d_{t-1} + 1\) if \(e_t = 0\).</p>
+        <p>Give \((f_t, g_t, c_t)\) with \(s_t = d_t\) for every \(t\) and every sequence \(e_1, e_2, \dots\), or prove that no choice does it.</p>
+        <textarea data-q="X2" id="x2" aria-label="Answer to X2"></textarea>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

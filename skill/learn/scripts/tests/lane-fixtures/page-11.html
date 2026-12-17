@@ -1,0 +1,126 @@
+<title>Section</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- learn study page, stateful-nets session 2 (2026-11-15; parts 3 and 4 prepared 2026-11-16). Built from Goodfellow
+     ch. 10 (10.7, 10.9, 10.10) and Pascanu et al. 2013 (1.1, 2.1) plus the lab's measured numbers.
+     Figures: lab/make_s2_figures.py; numbers of parts 3 and 4: lab/s3_numbers.py. -->
+<style>
+/* Layout: one reading column of note boxes; each idea is followed by its ask box and its question. */
+:root {
+  --bg: #f5f7f8; --surface: #ffffff; --fg: #1b2328; --muted: #5a6872; --line: #d8dfe3;
+  --accent: #0f6e78; --accent-soft: #e2f1f2;
+  --body: system-ui, sans-serif; --mono: Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d;
+  --accent: #5cc2cc; --accent-soft: #173438; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d;
+  --accent: #5cc2cc; --accent-soft: #173438; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--body); }
+.wrap { max-width: 68rem; margin: 0 auto; padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 28px; }
+h1, h2, h3 { margin: 0; line-height: 1.25; text-wrap: balance; }
+h3 { font-size: 1rem; }
+p, ol, ul { margin: 0; }
+a { color: var(--accent); }
+.eyebrow { font: 500 0.75rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.src { color: var(--muted); font-size: 0.9rem; }
+section { display: flex; flex-direction: column; gap: 14px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.q { border-left: 3px solid var(--accent); }
+.q .kind, .ask .kind { font: 500 0.72rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.ask .kind { color: var(--muted); }
+.eg { background: var(--accent-soft); border-radius: 6px; padding: 8px 12px; }
+.part { display: flex; flex-direction: column; gap: 8px; }
+textarea { width: 100%; box-sizing: border-box; min-height: 5.5rem; resize: vertical; font: 15px/1.5 var(--body); color: var(--fg);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+.ask textarea { min-height: 3.2rem; }
+textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+button { font: 600 0.95rem var(--body); color: var(--bg); background: var(--accent); border: 0; border-radius: 6px; padding: 10px 16px; cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: default; }
+.status { color: var(--muted); font-size: 0.9rem; }
+ul, ol { padding-left: 1.3rem; display: flex; flex-direction: column; gap: 4px; }
+figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+figure > svg { display: block; max-width: 100%; height: auto; color: var(--fg); }
+figure svg text { font-family: var(--body); }
+figcaption { color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+.fig-axis { stroke: var(--fg); stroke-width: 1; fill: none; }
+.fig-grid { stroke: var(--line); stroke-width: 1; fill: none; }
+.fig-mark { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; fill: none; }
+.fig-tick { fill: var(--muted); font-size: 11px; }
+.fig-val { fill: var(--fg); font-size: 12px; font-weight: 600; }
+.fig-lbl { fill: var(--fg); font-size: 12px; }
+.s-main { stroke: var(--fg); stroke-width: 2; fill: none; }
+.s-main-dot { fill: var(--fg); stroke: none; }
+.s-hl { stroke: var(--accent); stroke-width: 2.5; fill: none; }
+.s-hl-dot { fill: var(--accent); stroke: none; }
+.s-ref { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; fill: none; }
+.s-ref-dot { fill: var(--muted); stroke: none; }
+.disc-w { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.disc-unit { fill: none; stroke: var(--muted); stroke-width: 1; }
+.disc-leak { fill: var(--accent); stroke: var(--accent); fill-opacity: 0.35; stroke-width: 1.5; }
+.fig-node { fill: var(--surface); stroke: var(--fg); stroke-width: 1.5; }
+.flow { stroke: var(--fg); stroke-width: 1.5; fill: none; }
+.flow-hl { stroke: var(--accent); stroke-width: 4; fill: none; }
+.fig-head { fill: var(--fg); }
+.fig-head-hl { fill: var(--accent); }
+.tablewrap { overflow-x: auto; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+table.cmp th, table.cmp td { border-top: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+details.ref > summary { cursor: pointer; font: 500 0.75rem/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 10px 0; }
+.refbody { display: flex; flex-direction: column; gap: 28px; padding-top: 14px; }
+mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; margin: 4px 0 !important; }
+/* wide column (owner, 2026-12-10, f152): the column uses the window; on a wide window the column and the
+   comment rail to its right are centred together, so notes still fit beside the text */
+@media (min-width: 1100px) {
+  .wrap { max-width: min(68rem, calc(100vw - 400px));
+    margin-left: max(0px, calc((100vw - min(68rem, 100vw - 400px) - 384px) / 2)); margin-right: auto; }
+}
+figure svg, figure img, figure canvas { max-width: min(100%, 46rem); }
+.point { margin: 0; font-size: 0.86rem; color: var(--muted); }
+</style>
+
+<body>
+<div class="wrap">
+  <section>
+    <h2>Gates</h2>
+    <div class="box" data-explain="P3c">
+      <h3>The cell</h3>
+      <ul>
+        <li>A long short-term memory (LSTM) cell keeps a state \(s_t\) and updates it as \(s_t = f_t\, s_{t-1} + g_t\, c_t\): the forget gate \(f_t \in (0,1)\) is the fraction of the old state kept, the input gate \(g_t \in (0,1)\) the fraction of the new content \(c_t\) written. Each gate is a logistic sigmoid \(\sigma(z) = 1/(1+e^{-z})\) of its own input \(z\).</li>
+        <li>The cell's output is \(h_t = q_t \tanh(s_t)\) with the output gate \(q_t \in (0,1)\).</li>
+      </ul>
+    </div>
+    <div class="box" data-explain="P3d">
+      <h3>The gradient along the cell's self-loop</h3>
+      <ul>
+        <li>The direct path: differentiate \(s_t = f_t s_{t-1} + g_t c_t\) with \(f_t\), \(g_t\), \(c_t\) held fixed: \(\big[ \partial s_t / \partial s_{t-1} \big]_{f_t,\, g_t,\, c_t \text{ fixed}} = f_t\). The full one-step derivative (total derivative: \(x_t\) and \(q_{t-1}\) held fixed, \(h_{t-1}\) varying with \(s_{t-1}\)) has more terms, because \(s_{t-1}\) also reaches \(f_t\), \(g_t\) and \(c_t\) through \(h_{t-1} = \tanh(s_{t-1})\, q_{t-1}\). For one unit (all scalars):
+          \[ \frac{d s_t}{d s_{t-1}} = f_t + \Big( s_{t-1} \frac{\partial f_t}{\partial h_{t-1}} + c_t \frac{\partial g_t}{\partial h_{t-1}} + g_t \frac{\partial c_t}{\partial h_{t-1}} \Big) \frac{\partial h_{t-1}}{\partial s_{t-1}}, \qquad \frac{\partial h_{t-1}}{\partial s_{t-1}} = \big(1 - \tanh^2 s_{t-1}\big)\, q_{t-1} \]
+          The first term is the direct path; the bracket is the feedback through \(h_{t-1}\). The direct path is the one the cell is built around, and its contribution over 40 steps is
+          \[ \Big[ \frac{\partial s_t}{\partial s_{t-40}} \Big]_{\text{direct path}} = \prod_{\tau = t-39}^{t} f_\tau \]</li>
+        <li>\(f = 0.5\) at every step: \(0.5^{40} \approx 9 \times 10^{-13}\). A half-open gate keeps about \(10^{-12}\) of the state along this path.</li>
+        <li>Keeping half over 40 steps with a constant gate: \(f^{40} = 0.5\) gives \(f = 0.5^{1/40} = 0.983\). The gate input \(z\) that produces it: \(\sigma(z) = f \iff z = \ln\frac{f}{1-f}\), here 4.05.</li>
+        <li>The book's advice is a forget-gate bias \(b^{f} = 1\). With the weight terms near zero at the start of training (\(U^{f} x_t + W^{f} h_{t-1} \approx 0\)), \(f \approx \sigma(1) = 0.731\), and \(0.731^{40} \approx 3.6 \times 10^{-6}\).</li>      </ul>
+      <figure>
+        <!--FIG:gate-curve--><svg viewBox="0 0 520 292" role="img" aria-label="Gate value sigma of z and its 40th power against the gate input z"><line x1="58" y1="250.0" x2="442" y2="250.0" class="fig-grid"/><text x="50" y="254.0" text-anchor="end" class="fig-tick">0</text><line x1="58" y1="192.0" x2="442" y2="192.0" class="fig-grid"/><text x="50" y="196.0" text-anchor="end" class="fig-tick">0.25</text><line x1="58" y1="134.0" x2="442" y2="134.0" class="fig-grid"/><text x="50" y="138.0" text-anchor="end" class="fig-tick">0.5</text><line x1="58" y1="76.0" x2="442" y2="76.0" class="fig-grid"/><text x="50" y="80.0" text-anchor="end" class="fig-tick">0.75</text><line x1="58" y1="18.0" x2="442" y2="18.0" class="fig-grid"/><text x="50" y="22.0" text-anchor="end" class="fig-tick">1</text><text x="58.0" y="266" text-anchor="middle" class="fig-tick">-2</text><text x="134.8" y="266" text-anchor="middle" class="fig-tick">0</text><text x="211.6" y="266" text-anchor="middle" class="fig-tick">2</text><text x="288.4" y="266" text-anchor="middle" class="fig-tick">4</text><text x="365.2" y="266" text-anchor="middle" class="fig-tick">6</text><text x="442.0" y="266" text-anchor="middle" class="fig-tick">8</text><line x1="58" y1="250" x2="442" y2="250" class="fig-axis"/><line x1="58" y1="18" x2="58" y2="250" class="fig-axis"/><line x1="173.2" y1="18" x2="173.2" y2="250" class="fig-mark"/><line x1="290.2" y1="18" x2="290.2" y2="250" class="fig-mark"/><text x="250.0" y="284" text-anchor="middle" class="fig-tick">gate input z</text><path d="M58.0,222.3 L61.8,219.8 L65.7,217.1 L69.5,214.2 L73.4,211.0 L77.2,207.7 L81.0,204.1 L84.9,200.3 L88.7,196.3 L92.6,192.1 L96.4,187.6 L100.2,182.9 L104.1,178.1 L107.9,173.0 L111.8,167.8 L115.6,162.4 L119.4,156.9 L123.3,151.3 L127.1,145.6 L131.0,139.8 L134.8,134.0 L138.6,128.2 L142.5,122.4 L146.3,116.7 L150.2,111.1 L154.0,105.6 L157.8,100.2 L161.7,95.0 L165.5,89.9 L169.4,85.1 L173.2,80.4 L177.0,75.9 L180.9,71.7 L184.7,67.7 L188.6,63.9 L192.4,60.3 L196.2,57.0 L200.1,53.8 L203.9,50.9 L207.8,48.2 L211.6,45.7 L215.4,43.3 L219.3,41.1 L223.1,39.1 L227.0,37.3 L230.8,35.6 L234.6,34.0 L238.5,32.6 L242.3,31.3 L246.2,30.1 L250.0,29.0 L253.8,28.0 L257.7,27.1 L261.5,26.3 L265.4,25.5 L269.2,24.8 L273.0,24.2 L276.9,23.6 L280.7,23.1 L284.6,22.6 L288.4,22.2 L292.2,21.8 L296.1,21.4 L299.9,21.1 L303.8,20.8 L307.6,20.5 L311.4,20.3 L315.3,20.1 L319.1,19.9 L323.0,19.7 L326.8,19.6 L330.6,19.4 L334.5,19.3 L338.3,19.2 L342.2,19.0 L346.0,18.9 L349.8,18.9 L353.7,18.8 L357.5,18.7 L361.4,18.6 L365.2,18.6 L369.0,18.5 L372.9,18.5 L376.7,18.4 L380.6,18.4 L384.4,18.3 L388.2,18.3 L392.1,18.3 L395.9,18.3 L399.8,18.2 L403.6,18.2 L407.4,18.2 L411.3,18.2 L415.1,18.2 L419.0,18.1 L422.8,18.1 L426.6,18.1 L430.5,18.1 L434.3,18.1 L438.2,18.1 L442.0,18.1" class="s-main"/><line x1="300" y1="210" x2="328" y2="210" class="s-main"/><text x="334" y="214" class="fig-tick">gate value σ(z)</text><path d="M58.0,250.0 L61.8,250.0 L65.7,250.0 L69.5,250.0 L73.4,250.0 L77.2,250.0 L81.0,250.0 L84.9,250.0 L88.7,250.0 L92.6,250.0 L96.4,250.0 L100.2,250.0 L104.1,250.0 L107.9,250.0 L111.8,250.0 L115.6,250.0 L119.4,250.0 L123.3,250.0 L127.1,250.0 L131.0,250.0 L134.8,250.0 L138.6,250.0 L142.5,250.0 L146.3,250.0 L150.2,250.0 L154.0,250.0 L157.8,250.0 L161.7,250.0 L165.5,250.0 L169.4,250.0 L173.2,250.0 L177.0,250.0 L180.9,250.0 L184.7,250.0 L188.6,250.0 L192.4,249.9 L196.2,249.9 L200.1,249.7 L203.9,249.5 L207.8,249.1 L211.6,248.6 L215.4,247.7 L219.3,246.5 L223.1,244.9 L227.0,242.8 L230.8,240.1 L234.6,236.8 L238.5,232.8 L242.3,228.1 L246.2,222.8 L250.0,216.8 L253.8,210.2 L257.7,203.1 L261.5,195.5 L265.4,187.6 L269.2,179.4 L273.0,171.1 L276.9,162.7 L280.7,154.2 L284.6,145.9 L288.4,137.7 L292.2,129.8 L296.1,122.1 L299.9,114.7 L303.8,107.6 L307.6,100.9 L311.4,94.5 L315.3,88.5 L319.1,82.8 L323.0,77.6 L326.8,72.7 L330.6,68.1 L334.5,63.8 L338.3,59.9 L342.2,56.3 L346.0,52.9 L349.8,49.8 L353.7,47.0 L357.5,44.4 L361.4,42.0 L365.2,39.9 L369.0,37.9 L372.9,36.1 L376.7,34.4 L380.6,32.9 L384.4,31.5 L388.2,30.3 L392.1,29.1 L395.9,28.1 L399.8,27.2 L403.6,26.3 L407.4,25.5 L411.3,24.8 L415.1,24.2 L419.0,23.6 L422.8,23.1 L426.6,22.6 L430.5,22.2 L434.3,21.8 L438.2,21.4 L442.0,21.1" class="s-hl"/><line x1="300" y1="228" x2="328" y2="228" class="s-hl"/><text x="334" y="232" class="fig-tick">σ(z)⁴⁰: kept over 40 steps</text><circle cx="173.2" cy="80.4" r="3.5" class="s-main-dot"/><text x="181.2" y="94.4" class="fig-val">0.731</text><circle cx="173.2" cy="250.0" r="3.5" class="s-hl-dot"/><text x="181.2" y="242.0" class="fig-val">3.6×10⁻⁶</text><circle cx="290.2" cy="22.0" r="3.5" class="s-main-dot"/><text x="298.2" y="39.0" class="fig-val">0.983</text><circle cx="290.2" cy="134.0" r="3.5" class="s-hl-dot"/><text x="300.2" y="148.0" class="fig-val">0.50</text></svg><!--/FIG:gate-curve-->
+        <figcaption>Against the gate input \(z\): the gate value \(\sigma(z)\), and \(\sigma(z)^{40}\), the fraction kept along the direct path over 40 steps when the gate input stays at \(z\). Dotted lines: \(z = 1\) (0.731 per step, \(3.6 \times 10^{-6}\) over 40 steps) and \(z = 4.05\) (0.983 per step, 0.5 over 40 steps).</figcaption>
+      </figure>
+    </div>
+    <div class="box q">
+      <span class="kind">Q3 · Construction</span>
+      <div class="part">
+        <p>One memory cell with a scalar input \(x_t\). Its forget gate is \(f_t = \sigma(b + w\, x_t)\) with the logistic sigmoid \(\sigma(z) = 1 / (1 + e^{-z})\).</p>
+        <p>Give one pair \((b, w)\) for which both hold, or say why none exists:</p>
+        <ul>
+          <li>with \(x = 1\) on 40 consecutive steps, the product of the 40 values of \(f\) (the fraction of the state kept along the direct path) is at least 0.5;</li>
+          <li>one step with \(x = -1\) has \(f \le 0.001\).</li>
+        </ul>
+        <textarea data-q="Q3" id="q3" aria-label="Answer to Q3"></textarea>
+      </div>
+    </div>
+    </section>
+</div>
+</body>
+</html>

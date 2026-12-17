@@ -5,6 +5,21 @@ When a learn study page is served from `127.0.0.1` outside a hosted Claude artif
 automatically detects `/__tutor/state`, posts answers to `/__tutor/submit`, and listens to `/__tutor/events` (SSE + poll)
 so inline verdicts appear directly under each answer box just as with `ArtifactData` on `claude.ai`.
 
+Margin comments (pages with `data-comments="on"` on the script tag) arrive as submissions of kind `comment` with
+q = "Comment: <block id> #<n>" (a follow-up: "<that q> /<k>"); the answer carries the quoted selection as
+`[on: "..."]`. Reply with `verdict <page> --q "<that q>" --verdict answer --text "..."`: it shows under the note.
+
+Prepared hints (owner, 2026-12-10, f159, after pressing Hint and waiting for one to be written: "hints should be
+prepared ahead of time also"): `<page stem>.hints.json` beside the page maps a box's data-q label to its hints in
+order (`{"X1": ["nudge", "narrower question", "one worked step"]}`). A Hint press is answered at once with the
+next one, as the box's `hint` verdict, and its submission row records `prepared_hint: <n>` so the later verdict
+can say what the owner found alone. The number is fixed (owner, same day: "hints ahead of time - and a limited
+number of them"): `/__tutor/state` tells the page how many a box has and how many were used, so its button reads
+"Hint 2 of 3" and is disabled after the last; a press that arrives anyway is answered with the last hint again and
+a line saying there are no more. Nobody writes a further hint by hand. A box with no entry in the file keeps the
+old behaviour: the request waits for the tutor. The file is read on every request: it can be written or changed
+while the server runs.
+
 Commands:
     python serve_page.py serve <page.html> [--port 8765] [--host 127.0.0.1]
     python serve_page.py verdict <page.html> --q "<data-q>" --verdict right|partial|wrong|answer|noted (--text "..." | --text-file F)
@@ -47,6 +62,53 @@ def state_paths(page: Path) -> tuple[Path, Path]:
     return sub, ver
 
 
+def hints_path(page: Path) -> Path:
+    page = page.resolve()
+    return page.parent / f"{page.stem}.hints.json"
+
+
+def hint_table(page: Path) -> dict[str, list[str]]:
+    """The page's prepared hints: {data-q label: [hint, ...]} (boxes with a non-empty list only)."""
+    hp = hints_path(page)
+    if not hp.exists():
+        return {}
+    try:
+        table = json.loads(hp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(table, dict):
+        return {}
+    return {str(k): [str(x).strip() for x in v if str(x).strip()] for k, v in table.items()
+            if isinstance(v, list) and any(str(x).strip() for x in v)}
+
+
+def hints_asked(page: Path, q: str) -> int:
+    """Hint requests already made on this box, whoever answered them."""
+    sub_path, _ = state_paths(page)
+    return sum(1 for r in read_submissions(sub_path) if r.get("kind") == "hint" and doc_id(r.get("q", "")) == doc_id(q))
+
+
+def hints_state(page: Path) -> dict[str, dict]:
+    """Per box with prepared hints: how many there are and how many were used (for the page's Hint button)."""
+    return {k: {"max": len(v), "used": min(len(v), hints_asked(page, k))} for k, v in hint_table(page).items()}
+
+
+def next_prepared_hint(page: Path, q: str) -> tuple[int, str, bool] | None:
+    """(number, text, used up) for a Hint press on this box: the next prepared hint; after the last one, the last
+    one again with a line saying so. None when the page has no prepared hints for the box."""
+    hints = next((v for k, v in hint_table(page).items() if doc_id(k) == doc_id(q)), None)
+    if not hints:
+        return None
+    asked = hints_asked(page, q)
+    n = min(asked, len(hints) - 1) + 1
+    text = hints[n - 1]
+    if not re.match(r"(?i)\W*hint\b", text):
+        text = f"**Hint {n}.** {text}"
+    if asked >= len(hints):
+        return n, text + f"\n\nThat was the last of the {len(hints)} hints prepared for this box.", True
+    return n, text, False
+
+
 def read_submissions(sub_path: Path) -> list[dict]:
     if not sub_path.exists():
         return []
@@ -68,6 +130,12 @@ def verdicts_list(ver_path: Path) -> list[dict]:
     return [v for v in m.values() if isinstance(v, dict) and v.get("q") and v.get("text")]
 
 
+def comments_list(sub_path: Path) -> list[dict]:
+    """Margin comments (kind "comment") for the page to redraw after a reload or on another device."""
+    return [{"q": s["q"], "at": s.get("at", ""), "answer": s.get("answer", ""), "meta": s.get("meta") or {}}
+            for s in read_submissions(sub_path) if s.get("kind") == "comment"]
+
+
 def write_verdict(page: Path, q: str, verdict: str, text: str, at_iso: str | None = None) -> dict:
     if verdict not in VALID_VERDICTS:
         raise ValueError(f"verdict must be one of {VALID_VERDICTS}, got {verdict!r}")
@@ -85,7 +153,7 @@ def write_verdict(page: Path, q: str, verdict: str, text: str, at_iso: str | Non
     return rec
 
 
-def append_submission(page: Path, payload: dict) -> dict:
+def append_submission(page: Path, payload: dict, extra: dict | None = None) -> dict:
     sub_path, _ = state_paths(page)
     now = dt.datetime.now(dt.timezone.utc).astimezone().isoformat(timespec="seconds")
     with _LOCK:
@@ -102,6 +170,9 @@ def append_submission(page: Path, payload: dict) -> dict:
             "question": str(payload.get("question") or ""),
             "text": str(payload.get("text") or ""),
         }
+        if isinstance(payload.get("meta"), dict):  # a margin comment: block id, quoted selection, position
+            rec["meta"] = payload["meta"]
+        rec.update(extra or {})
         sub_path.parent.mkdir(parents=True, exist_ok=True)
         with open(sub_path, "a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -111,7 +182,7 @@ def append_submission(page: Path, payload: dict) -> dict:
 def make_handler(page: Path):
     page = page.resolve()
     page_dir = page.parent
-    _, ver_path = state_paths(page)
+    sub_path, ver_path = state_paths(page)
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -152,7 +223,8 @@ def make_handler(page: Path):
             parsed = urlparse(self.path)
             rel = unquote(parsed.path).lstrip("/")
             if parsed.path == "/__tutor/state":
-                self._send_json(HTTPStatus.OK, {"ok": True, "verdicts": verdicts_list(ver_path)})
+                self._send_json(HTTPStatus.OK, {"ok": True, "verdicts": verdicts_list(ver_path),
+                                                "comments": comments_list(sub_path), "hints": hints_state(page)})
                 return
             if parsed.path == "/__tutor/events":
                 self.send_response(HTTPStatus.OK)
@@ -204,8 +276,13 @@ def make_handler(page: Path):
             if not q or not ans:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "code": "empty"})
                 return
-            rec = append_submission(page, payload)
-            print(f"[SUBMIT #{rec['seq']} {rec['at']}] {rec['q']}: {rec['answer']}", flush=True)
+            hint = next_prepared_hint(page, q) if str(payload.get("kind") or "") == "hint" else None
+            rec = append_submission(page, payload, None if not hint else
+                                    {"prepared_hint": hint[0], **({"hints_used_up": True} if hint[2] else {})})
+            if hint:  # served at once; the row tells the tutor which hint the owner has seen
+                write_verdict(page, q, "hint", hint[1], at_iso=rec["at"])
+            print(f"[SUBMIT #{rec['seq']} {rec['at']}] {rec['q']}: {rec['answer']}"
+                  + (f" (prepared hint {hint[0]} served)" if hint else ""), flush=True)
             self._send_json(HTTPStatus.OK, {"ok": True, "seq": rec["seq"], "threadId": rec["threadId"]})
 
     return Handler
@@ -250,6 +327,8 @@ def cmd_verdict(args) -> int:
         sys.exit("verdict text cannot be empty")
     rec = write_verdict(page, args.q, args.verdict, text.strip())
     print(f"wrote verdict [{rec['verdict']}] for {rec['q']!r} ({doc_id(rec['q'])}) at {rec['at']}")
+    # f154 / f158: the page shows the first substantive sentence in bold (submit-to-tutor.js), so that sentence is
+    # the conclusion; a length warning asked for a ritual and is gone.
     return 0
 
 
@@ -328,7 +407,7 @@ def selftest() -> int:
             js = urllib.request.urlopen(f"{base}/submit-to-tutor.js", timeout=5).read().decode("utf-8")
             assert "/__tutor/submit" in js
             st0 = json.loads(urllib.request.urlopen(f"{base}/__tutor/state", timeout=5).read().decode("utf-8"))
-            assert st0 == {"ok": True, "verdicts": []}
+            assert st0 == {"ok": True, "verdicts": [], "comments": [], "hints": {}}
             req = urllib.request.Request(
                 f"{base}/__tutor/submit",
                 data=json.dumps({"q": "Q1", "answer": "42", "question": "Stem"}).encode("utf-8"),
@@ -344,6 +423,43 @@ def selftest() -> int:
             assert inbox_items(page, unanswered_only=True) == []
             st1 = json.loads(urllib.request.urlopen(f"{base}/__tutor/state", timeout=5).read().decode("utf-8"))
             assert len(st1["verdicts"]) == 1 and st1["verdicts"][0]["verdict"] == "right"
+            # A margin comment is a submission of kind "comment" with its own q; the page gets it back in state.
+            req = urllib.request.Request(
+                f"{base}/__tutor/submit",
+                data=json.dumps({"q": "Comment: S1 #1", "kind": "comment", "answer": "why? [on: \"x\"]",
+                                 "meta": {"block": "S1", "quote": "x", "frac": 0.4, "text": "why?"}}).encode("utf-8"),
+                headers={"Content-Type": "application/json"}, method="POST")
+            assert json.loads(urllib.request.urlopen(req, timeout=5).read().decode("utf-8"))["ok"]
+            st2 = json.loads(urllib.request.urlopen(f"{base}/__tutor/state", timeout=5).read().decode("utf-8"))
+            assert [c["q"] for c in st2["comments"]] == ["Comment: S1 #1"] and st2["comments"][0]["meta"]["quote"] == "x"
+            pend = inbox_items(page, unanswered_only=True)
+            assert [p["q"] for p in pend] == ["Comment: S1 #1"] and pend[0]["kind"] == "comment"
+            # Prepared hints: a Hint press is answered at once with the next one; used up, it waits for the tutor.
+            def press(q):
+                r = urllib.request.Request(f"{base}/__tutor/submit", method="POST", headers={"Content-Type": "application/json"},
+                                           data=json.dumps({"q": q, "kind": "hint", "answer": "Hint (blank)"}).encode("utf-8"))
+                assert json.loads(urllib.request.urlopen(r, timeout=5).read().decode("utf-8"))["ok"]
+                rows = read_submissions(state_paths(page)[0])
+                v = read_verdicts_map(state_paths(page)[1]).get(doc_id(q)) or {}
+                return rows[-1], v
+            row, v = press("Q2")  # no hints file yet: pending, as before
+            assert "prepared_hint" not in row and not v
+            hints_path(page).write_text(json.dumps({"Q2": ["Look at one step.", "Hint 3. The worked step."], "Q9": "x"}),
+                                        encoding="utf-8")
+            row, v = press("Q2")  # one hint was already asked for, so the second prepared one is next
+            assert row["prepared_hint"] == 2 and v["verdict"] == "hint" and v["text"] == "Hint 3. The worked step."
+            assert "Q2" not in [p["q"] for p in inbox_items(page, unanswered_only=True)]
+            st3 = json.loads(urllib.request.urlopen(f"{base}/__tutor/state", timeout=5).read().decode("utf-8"))
+            assert st3["hints"] == {"Q2": {"max": 2, "used": 2}}, st3["hints"]
+            row, v = press("Q2")  # used up: the last hint again, no new one, nothing left pending
+            assert row["prepared_hint"] == 2 and row["hints_used_up"] and v["text"].startswith("Hint 3. The worked step.")
+            assert "last of the 2 hints" in v["text"] and "Q2" not in [p["q"] for p in inbox_items(page, unanswered_only=True)]
+            hints_path(page).write_text(json.dumps({"q3": ["Look at one step."], "Q4": []}), encoding="utf-8")
+            row, v = press("Q3")
+            assert row["prepared_hint"] == 1 and v["text"] == "**Hint 1.** Look at one step."
+            assert hints_state(page) == {"q3": {"max": 1, "used": 1}}
+            row, v = press("Q9")  # no entry for the box
+            assert "prepared_hint" not in row
         finally:
             srv.shutdown()
             srv.server_close()

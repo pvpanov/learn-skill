@@ -13,7 +13,9 @@ Markup: every explanation block (a box that teaches: definitions, mechanism, for
 `data-explain="<id>"`, e.g. <div class="box" data-explain="S2">. For every topic type.
 
 What FAILs (functional only):
-  - a block that is not directly followed by a .box.ask holding <textarea data-q="Ask: ...">;
+  - a block that is not directly followed by a .box.ask holding <textarea data-q="Ask: ...">, unless the page
+    has margin comments (data-comments="on" on its submit-to-tutor.js script tag: a Comment button beside every
+    block, which replaces the Ask boxes);
   - a block with no check question after it: no question box (.box.q, or a <textarea data-q> that is not an Ask
     box) between the block and the next explanation block or the end of its <section>. "Anything unclear?" only
     helps a learner who already knows what they missed; a check question shows it (owner, 2026-11-14). A check
@@ -327,6 +329,38 @@ def info_lines(blocks: list[Block]) -> list[str]:
     return out
 
 
+MATH_RE = re.compile(re.escape(BSL + "(") + r".*?" + re.escape(BSL + ")") + "|"
+                     + re.escape(BSL + "[") + r".*?" + re.escape(BSL + "]"), re.DOTALL)
+SYMBOL_RE = re.compile(re.escape(BSL) + r"[A-Za-z]+|(?<![A-Za-z" + re.escape(BSL) + r"])[A-Za-z](?![A-Za-z])")
+ASSIGN_RE = re.compile("(" + re.escape(BSL) + r"[A-Za-z]+|(?<![A-Za-z" + re.escape(BSL) + r"])[A-Za-z])"
+                       r"(?:_\{[^{}]*\}|_[A-Za-z0-9])?\s*=\s*(\d+\.\d+)(?!\d)"  # the value ends the statement:
+                       r"(?=\s*(?:$|[,;.:)]|" + re.escape(BSL) + r"(?:text|quad|qquad|\s)))")  # not `0.94 v`
+DECIMAL_RE = re.compile(r"(?<![\d.])\d+\.\d+(?!\d)")
+
+
+def number_before_symbol(src: str) -> list[tuple[str, str]]:
+    """(symbol, number) pairs where the number stands bare in a formula and only a later formula names it
+    (`v_t = 0.94 v_(t-1)`, then `alpha = 0.94`). Owner, 2026-12-09 (f145): the symbol comes first, with its value
+    attached. Heuristic: decimals only, and a symbol already used earlier in the block is left alone."""
+    seen_num: set[str] = set()
+    seen_sym: set[str] = set()
+    out = []
+    for m in MATH_RE.finditer(src):
+        body = m.group(0)[2:-2]
+        assigned = set()
+        for a in ASSIGN_RE.finditer(body):
+            sym, num = a.group(1), a.group(2)
+            assigned.add(num)
+            if num in seen_num and sym not in seen_sym and (sym, num) not in out:
+                out.append((sym, num))
+        seen_num.update(n for n in DECIMAL_RE.findall(body) if n not in assigned)
+        seen_sym.update(SYMBOL_RE.findall(body))
+    return out
+
+
+COMMENTS_RE = re.compile(r'''(?is)<script\b(?=[^>]*\bsrc="[^"]*submit-to-tutor\.js")(?=[^>]*\bdata-comments="on")[^>]*>''')
+
+
 def scan(text: str, kind: str = "", need_check: bool = True) -> tuple[list[str], list[str], list[Block]]:
     """Mechanical findings for a page's text: (failures, warnings, blocks). `kind` is the topic type (paper,
     concept, practical; "" = unknown). Only functional defects fail; see the module docstring. need_check=False
@@ -335,15 +369,17 @@ def scan(text: str, kind: str = "", need_check: bool = True) -> tuple[list[str],
     p.feed(text)
     p.close()
     fails, warns = list(p.fails), []
+    comments = bool(COMMENTS_RE.search(text))  # margin comments replace the Ask box (owner, 2026-12-09)
     for ln, n in sorted(p.unmarked.items()):
         fails.append(f"FAIL line {ln}: {n} display formula(s) outside any data-explain block (and not in a .box.q): "
                      "mark the explanation box data-explain=\"<id>\" so it gets its Ask box and its audit")
     for b in p.blocks:
         tag = f"line {b.line}: data-explain=\"{b.id}\":"
-        if b.ask != "ok":
+        if b.ask != "ok" and not comments:
             fails.append(f"FAIL {tag} " + ("its .box.ask has no <textarea data-q=\"Ask: ...\">" if b.ask == "box"
                          else "not directly followed by a <div class=\"box ask\"> with <textarea data-q=\"Ask: "
-                         f"{b.id}\">") + " (an Ask about this box after every explanation)")
+                         f"{b.id}\">") + " (an Ask about this box after every explanation; or margin comments for the whole "
+                         "page: data-comments=\"on\" on the submit-to-tutor.js script tag)")
         if need_check and not b.check:
             fails.append(f"FAIL {tag} no check question after it: put a question box (.box.q with its own "
                          "<textarea data-q>) between this block and the next explanation block or the end of its "
@@ -351,6 +387,10 @@ def scan(text: str, kind: str = "", need_check: bool = True) -> tuple[list[str],
         if b.first is None:
             fails.append(f"FAIL {tag} empty block")
             continue
+        for sym, num in number_before_symbol(text[b.start:b.end]):
+            warns.append(f"WARN {tag} {num} is used bare in a formula before {sym} = {num} names it: write the "
+                         f"formula with {sym} from the start and attach the value (authoring.md, \"The symbol "
+                         "comes before its number\")")
         for f in b.figures:
             if not f["graphic"] and not f["table"]:
                 fails.append(f"FAIL {tag} the <figure> at line {f['line']} holds nothing drawn or tabulated "
@@ -743,6 +783,14 @@ def selftest() -> int:
         elif not (src.startswith('<div class="box" data-explain="S1">') and src.endswith("</div>")):
             ok = False
             print("selftest: block source slice is wrong: " + repr(src[:40]) + " ... " + repr(src[-40:]))
+        # Margin comments replace the Ask box: the same block with no Ask box passes when the page's script tag
+        # carries data-comments="on" (owner, 2026-12-09), and fails when it does not.
+        bare = blk("M", WHY + EX + FIG, ask=False)
+        f_on, _, _ = scan(page(bare) + '<script src="submit-to-tutor.js" data-drafts="k" data-comments="on"></script>')
+        f_off, _, _ = scan(page(bare) + '<script src="submit-to-tutor.js" data-drafts="k"></script>')
+        if any("Ask" in x for x in f_on) or not any("not directly followed" in x for x in f_off):
+            ok = False
+            print("selftest: margin comments should replace the Ask box, and only they:", f_on, f_off)
         rc, out, blocks, _ = res["free"]
         if rc != 0 or "FAIL" in out or "WARN" in out or len(blocks) != 3:
             ok = False
@@ -834,6 +882,14 @@ def selftest() -> int:
             if ev is not None or "{EVIDENCE}" in body or "internal consistency" not in body:
                 ok = False
                 print("selftest: audit.md without evidence is wrong")
+        late = tex("v_t = 0.94 v_{t-1} + 0.06 r_t^2", True) + " then " + tex("~alpha = 0.94")
+        first = tex("v_t = ~alpha v_{t-1}, ~alpha = 0.94", True) + " then " + tex("~alpha^{10} = 0.94^{10} = 0.54")
+        known = tex("u_t = ~sigma(2.75)") + " so " + tex("h_t = 0.94 h_{t-1}") + " and " + tex("u_t = 0.94")
+        if number_before_symbol(late) != [(BSL + "alpha", "0.94")] or number_before_symbol(first) \
+                or number_before_symbol(known):
+            ok = False
+            print("selftest: number_before_symbol: want the late alpha flagged and the other two clean: "
+                  f"{number_before_symbol(late)} {number_before_symbol(first)} {number_before_symbol(known)}")
     finally:
         shutil.rmtree(d, ignore_errors=True)
     print("selftest: OK" if ok else "selftest: FAILED")

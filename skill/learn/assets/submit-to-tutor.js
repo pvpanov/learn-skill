@@ -21,8 +21,8 @@
  * - Verdicts ON THE PAGE (owner, 2026-11-14: a verdict that lives only in a comment thread is invisible until the
  *   viewer enters comment mode, and its pin is hidden inside a closed <details>). When the page declares the db
  *   capability, the script subscribes to the collection "verdicts" and shows each doc {q, text, at[, verdict]}
- *   directly under the box whose data-q equals q (plain text; **bold** and line breaks kept; MathJax typeset when
- *   loaded). The tutor writes one doc per box (id = TutorSubmit.docId(q)) with the same text it posts in the thread.
+ *   directly under the box whose data-q equals q (plain text; **bold** and line breaks kept; the first substantive
+ *   sentence is shown in bold unless the opening line has bold of its own; MathJax typeset when loaded). The tutor writes one doc per box (id = TutorSubmit.docId(q)) with the same text it posts in the thread.
  *
  * Hooks for pages with their own saving (e.g. a db form)
  * - "tutor-before-submit" (bubbles, cancelable) on the textarea; detail {q, answer}. Change detail.answer to add
@@ -34,6 +34,17 @@
  *   before awaiting a db write. kind replaces the word "answer" ("question", "fix").
  * - window.TutorSubmit.wire(): attach now (a MutationObserver also does it).
  * - A button[data-tutor-copy-all] copies every answer on the page.
+ *
+ * Comments in the margin (owner, 2026-12-09: "a comment functionality ... on the side of the screen, instead of
+ * 'anything unclear' beneath each block"). Opt in with data-comments="on" on this script tag.
+ * - Every [data-explain] block (and any [data-comment="<id>"] element) gets a small Comment button beside it; a
+ *   text selection inside a block or a question box shows a Comment chip that quotes the selection.
+ * - The note is sent like an answer: q = "Comment: <block id> #<n>", kind "comment", answer = the text plus
+ *   [on: "<quoted selection>"]. A follow-up in the same thread is q = "<that q> /<k>".
+ * - The tutor's reply is a verdict doc for that q (collection "verdicts" / serve_page.py verdict --q "<q>"); it
+ *   shows under the note, in the margin. Notes sit beside the passage when the window has room to the right of the
+ *   block (220 px or more), otherwise inside the block, at its end.
+ * - Notes are kept in localStorage; the local server also returns them in /__tutor/state ("comments").
  *
  * Keep this file ASCII: invisible or line-separator characters go in as \u escapes (check_page.py checks).
  */
@@ -80,9 +91,9 @@
     if (t.hasAttribute('data-question')) return clean(t.getAttribute('data-question')).slice(0, MAX_QUESTION);
     var part = t.closest('.part');
     var outer = t.closest('.box, .item, section') || part;
-    var stem = outer ? (outer.querySelector('[data-stem]') || outer.querySelector('p')) : null;
+    var stem = outer ? (outer.querySelector('[data-stem]') || outer.querySelector('p:not(.point)')) : null;
     if (stem && part && part.contains(stem) && outer !== part) stem = null;
-    var own = part ? part.querySelector('p') : null;
+    var own = part ? part.querySelector('p:not(.point)') : null;
     if (own === stem) own = null;
     return clean((stem ? stem.textContent.slice(0, 300) : '') + (own ? ' ' + own.textContent : '')).slice(0, MAX_QUESTION);
   }
@@ -96,7 +107,7 @@
       body: JSON.stringify({
         q: o.q, kind: o.kind || 'answer', answer: ans,
         question: clean(o.question || ''), text: text,
-        threadKey: key, threadId: tid || null, newThread: !!o.newThread
+        threadKey: key, threadId: tid || null, newThread: !!o.newThread, meta: o.meta || null
       })
     }).then(function (res) {
       if (!res || !res.ok) throw { code: 'no_comments' };
@@ -151,13 +162,85 @@
   var bars = {};   // q -> {b, h, s, bar, v}: the live controls (pages may re-render textareas)
   var state = {};  // q -> {msg, busy}: survives re-renders
   var hintCount = {}; // q -> number of hints requested this visit
+  // A box has a fixed number of prepared hints (owner, 2026-12-10: "hints ahead of time - and a limited number of
+  // them"). The local server reports it per box ({max, used} in /__tutor/state); elsewhere the box says it with
+  // data-hints="3". The button then reads "Hint 2 of 3" and is disabled after the last. No number: as before.
+  var hintInfo = {};
+  function hintMax(q) {
+    var i = hintInfo[q], x = bars[q];
+    if (i && i.max > 0) return i.max;
+    var a = x && x.t ? parseInt(x.t.getAttribute('data-hints'), 10) : 0;
+    return a > 0 ? a : 0;
+  }
+  function hintUsed(q) { var i = hintInfo[q]; return Math.max(hintCount[q] || 0, i && i.used ? i.used : 0); }
+  function paintHint(q) {
+    var x = bars[q];
+    if (!x || !x.h) return;
+    var max = hintMax(q), used = hintUsed(q);
+    x.hDone = !!max && used >= max;
+    if (!max) x.h.textContent = used ? 'Another hint' : 'Hint';
+    else if (x.hDone) x.h.textContent = 'No hints left (' + max + ' of ' + max + ' shown)';
+    else x.h.textContent = 'Hint ' + (used + 1) + ' of ' + max;
+    if (x.hDone) x.h.disabled = true;
+    else if (!(state[q] && state[q].busy)) x.h.disabled = false;
+  }
   function say(q, msg, busy) {
     state[q] = { msg: msg, busy: !!busy };
     var x = bars[q];
-    if (x) { x.s.textContent = msg; x.b.disabled = !!busy; if (x.h) x.h.disabled = !!busy; }
+    if (x) { x.s.textContent = msg; x.b.disabled = !!busy; if (x.h) x.h.disabled = !!busy || !!x.hDone; }
   }
   // Verdicts under the box, from the page's db (collection "verdicts", one doc per box).
   var verdicts = {}, hasDb = false, waiting = {};  // waiting[q]: a newer answer was sent after the shown verdict
+  // The first substantive sentence of a verdict is shown in bold, so the point is seen before the detail (owner,
+  // 2026-12-10, on a verdict whose point sat in its last paragraph: "i didn't notice it at first"). The tutor's own
+  // bold in the opening line wins; a verdict that is one sentence gets none. leadEnd(line) is where that sentence
+  // ends in a line: after the first full stop, question or exclamation mark outside maths that closes at least four
+  // words (so "Right." is carried into the sentence after it); the whole line when there is no such mark.
+  function leadEnd(line) {
+    var inMath = false;
+    for (var i = 0; i < line.length; i++) {
+      var c = line.charAt(i), n = line.charAt(i + 1);
+      if (c === '\\') { if (n === '(' || n === '[') inMath = true; else if (n === ')' || n === ']') inMath = false; i++; continue; }
+      if (c === '$') { inMath = !inMath; continue; }
+      if (inMath || (c !== '.' && c !== '!' && c !== '?') || (n && !/\s/.test(n))) continue;
+      var head = line.slice(0, i + 1);
+      if (/(?:^|[\s(])(?:e\.g|i\.e|vs|cf|etc|approx|Fig|Eq)\.$/i.test(head)) continue;
+      if (head.trim().split(/\s+/).length >= 4) return i + 1;
+    }
+    return line.length;
+  }
+  function leadPlan(text) {  // {line index: characters to show in bold}; empty when the tutor marked the opening
+    var lines = String(text).split(/\r?\n/), plan = {}, total = 0, shown = 0;
+    for (var k = 0; k < lines.length; k++) total += lines[k].trim().length;
+    for (var j = 0; j < lines.length; j++) {
+      var line = lines[j];
+      if (!line.trim()) continue;
+      if (line.indexOf('**') >= 0) return j === 0 || !shown ? {} : plan;
+      var end = leadEnd(line);
+      plan[j] = end; shown += line.slice(0, end).trim().length;
+      if (line.slice(0, end).trim().split(/\s+/).length >= 4) break;  // a short opening line ("Right.") carries on
+    }
+    return shown >= total ? {} : plan;
+  }
+  function fillText(parent, text, lead) {  // plain text; **bold** and line breaks kept; lead: bold the first sentence
+    var plan = lead ? leadPlan(text) : {};
+    String(text).split(/\r?\n/).forEach(function (line, idx) {
+      var row = document.createElement('div');
+      if (!line.trim()) { row.style.height = '.5em'; parent.appendChild(row); return; }
+      if (plan[idx]) {
+        var ld = document.createElement('strong'); ld.className = 'tutor-lead'; ld.textContent = line.slice(0, plan[idx]);
+        row.appendChild(ld); line = line.slice(plan[idx]);
+      }
+      line.split(/(\*\*[^*]+\*\*)/).forEach(function (bit) {
+        if (/^\*\*[^*]+\*\*$/.test(bit)) { var st = document.createElement('strong'); st.textContent = bit.slice(2, -2); row.appendChild(st); }
+        else if (bit) row.appendChild(document.createTextNode(bit));
+      });
+      parent.appendChild(row);
+    });
+  }
+  function typeset(el) {
+    try { if (window.MathJax && window.MathJax.typesetPromise) window.MathJax.typesetPromise([el]).catch(function () {}); } catch (e) {}
+  }
   function docId(q) { return String(q).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'q'; }
   function showVerdict(q) {
     var x = bars[q];
@@ -184,17 +267,9 @@
     head.textContent = 'Tutor' + (v.verdict ? ' \u00b7 ' + v.verdict : '') + (v.at ? ' \u00b7 ' + String(v.at).slice(0, 16).replace('T', ' ') : '') +
       (waiting[q] ? ' \u00b7 for your earlier answer; a new reply is coming' : '');
     x.v.appendChild(head);
-    String(v.text).split(/\r?\n/).forEach(function (line) {
-      var row = document.createElement('div');
-      if (!line.trim()) { row.style.height = '.5em'; x.v.appendChild(row); return; }
-      line.split(/(\*\*[^*]+\*\*)/).forEach(function (bit) {
-        if (/^\*\*[^*]+\*\*$/.test(bit)) { var st = document.createElement('strong'); st.textContent = bit.slice(2, -2); row.appendChild(st); }
-        else if (bit) row.appendChild(document.createTextNode(bit));
-      });
-      x.v.appendChild(row);
-    });
+    fillText(x.v, v.text, v.verdict !== 'hint');
     x.v.style.opacity = waiting[q] ? '.6' : '1';
-    try { if (window.MathJax && window.MathJax.typesetPromise) window.MathJax.typesetPromise([x.v]).catch(function () {}); } catch (e) {}
+    typeset(x.v);
   }
   function showAllVerdicts() { for (var q in bars) if (Object.prototype.hasOwnProperty.call(bars, q)) showVerdict(q); }
   function applyVerdictDocs(docs) {
@@ -206,6 +281,7 @@
     });
     verdicts = next;
     showAllVerdicts();
+    renderComments();
   }
   function watchLocalVerdicts() {
     if (!localEndpointOk()) return;
@@ -218,6 +294,8 @@
         localApi = true;
         hasDb = true;
         applyVerdictDocs(st.verdicts || []);
+        if (st.hints) { hintInfo = st.hints; Object.keys(bars).forEach(paintHint); }
+        if (st.comments) mergeComments(st.comments);
       }).catch(function () {});
     };
     pull().then(function () {
@@ -292,7 +370,7 @@
       h = document.createElement('button');
       h.type = 'button';
       h.className = 'tutor-hint';
-      h.textContent = hintCount[q] ? 'Another hint' : 'Hint';
+      h.textContent = 'Hint';
       h.style.cssText = 'background:transparent;color:var(--accent,#0f6e78);border:1px solid var(--line,rgba(127,127,127,.45));font-weight:500;';
     }
     var s = document.createElement('span'); s.className = 'status'; s.setAttribute('role', 'status');
@@ -300,22 +378,24 @@
     var afterId = t.getAttribute('data-submit-after');
     var ref = (afterId && document.getElementById(afterId)) || t;
     ref.insertAdjacentElement('afterend', bar);
-    bars[q] = { b: b, h: h, s: s, bar: bar, v: null };
+    bars[q] = { b: b, h: h, s: s, bar: bar, v: null, t: t };
     if (state[q]) { s.textContent = state[q].msg; b.disabled = state[q].busy; if (h) h.disabled = state[q].busy; }
+    paintHint(q);
     showVerdict(q);
 
     if (h) {
       h.addEventListener('click', function () {
-        var n = (hintCount[q] || 0) + 1;
+        var n = hintUsed(q) + 1, max = hintMax(q);
+        if (max && n > max) { paintHint(q); return; }
         var draft = clean(t.value);
         var reqText = 'Hint #' + n + (draft ? ' (draft so far: ' + draft + ')' : ' (blank - need a nudge)');
         say(q, 'Requesting hint...', true);
         send({ q: q, kind: 'hint', answer: reqText, question: questionText(t), el: anchorEl(t), newThread: t.getAttribute('data-thread') === 'new' })
           .then(function (r) {
             hintCount[q] = n;
-            h.textContent = 'Another hint';
-            say(q, hasDb ? 'Hint #' + n + ' requested. It will appear here, under this box.'
+            say(q, hasDb ? 'Hint ' + n + (max ? ' of ' + max : '') + ' requested. It will appear here, under this box.'
                          : 'Hint #' + n + ' requested in the comment thread on this box.');
+            paintHint(q);
             if (verdicts[q]) { waiting[q] = true; showVerdict(q); }
             fire(t, 'tutor-hint-requested', { q: q, hintNumber: n, draft: draft, text: r.text, threadId: r.threadId, el: t });
           })
@@ -352,6 +432,270 @@
     });
   }
 
+  // ---- Comments in the margin (data-comments="on"; see the header) ----
+  var CMT_ON = !!me && me.getAttribute('data-comments') === 'on';
+  var CMT_KEY = 'tutor-comments:' + (draftsAttr && draftsAttr !== 'off' ? draftsAttr : (document.title || location.pathname));
+  var CMT_SEL = '[data-explain], [data-comment]';
+  var CARD = 'background:var(--surface,#fff);border:1px solid var(--line,rgba(127,127,127,.45));' +
+    'border-left:3px solid var(--accent,#3aa6a6);border-radius:6px;padding:8px 10px;display:flex;' +
+    'flex-direction:column;gap:6px;overflow-wrap:anywhere;';
+  var GHOST = 'font-size:.78rem;font-weight:500;line-height:1.2;padding:4px 10px;background:var(--surface,transparent);' +
+    'color:var(--muted,#667);border:1px solid var(--line,rgba(127,127,127,.45));border-radius:999px;cursor:pointer;align-self:flex-start;';
+  var SMALL = 'font-size:.82rem;line-height:1.2;padding:6px 12px;';
+  var HEAD = 'font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;opacity:.75;';
+  var cmts = [];    // {q, block, quote, frac, text, at, parent}
+  var rails = [];   // {el, id, rail, btn, list, compose, dirty}
+  var cmtStamp = null, cmtInit = false, chip = null, layQueued = false;
+  if (CMT_ON) { try { cmts = JSON.parse(localStorage.getItem(CMT_KEY) || '[]') || []; } catch (e) { cmts = []; } }
+  function cmtPersist() { try { localStorage.setItem(CMT_KEY, JSON.stringify(cmts)); } catch (e) {} }
+  function cmtFind(q) { for (var i = 0; i < cmts.length; i++) if (cmts[i].q === q) return cmts[i]; return null; }
+  function mergeComments(list) {
+    if (!CMT_ON) return;
+    var changed = false;
+    (list || []).forEach(function (x) {
+      if (!x || !x.q || cmtFind(x.q)) return;
+      var m = x.meta || {};
+      cmts.push({ q: x.q, block: m.block || '', quote: m.quote || '', frac: +m.frac || 0,
+                  text: m.text || x.answer || '', at: x.at || '', parent: m.parent || '' });
+      changed = true;
+    });
+    if (changed) { cmtPersist(); renderComments(); }
+  }
+  function blockId(el) {
+    var a = el.getAttribute('data-explain') || el.getAttribute('data-comment');
+    if (a) return a;
+    if (!el.classList.contains('box') || el.classList.contains('ask')) return '';
+    var t = el.querySelector('textarea[data-q]');
+    return t ? t.getAttribute('data-q') : '';
+  }
+  function blockOf(el) {
+    if (!el || !el.closest || el.closest('.tutor-cmt-rail, .tutor-bar, .tutor-verdict, textarea')) return null;
+    var b = el.closest(CMT_SEL) || el.closest('.box');
+    return b && blockId(b) ? b : null;
+  }
+  function findBlock(id) {
+    var all = document.querySelectorAll(CMT_SEL + ', .box');
+    for (var i = 0; i < all.length; i++) if (!all[i].closest('.tutor-cmt-rail') && blockId(all[i]) === id) return all[i];
+    return null;
+  }
+  function localIso() {  // local wall time, so a note's HH:MM matches the clock the reader sees
+    var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function hhmm(at) { var m = /T(\d\d:\d\d)/.exec(String(at || '')); return m ? m[1] : ''; }
+  function mk(tag, css, text) {
+    var e = document.createElement(tag);
+    if (css) e.style.cssText = css;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function railFor(block) {
+    if (block.__cmtRail) return block.__cmtRail;
+    var id = blockId(block);
+    if (!id) return null;
+    if (window.getComputedStyle(block).position === 'static') block.style.position = 'relative';
+    var rail = mk('div'); rail.className = 'tutor-cmt-rail';
+    var btn = mk('button', GHOST, 'Comment'); btn.type = 'button'; btn.className = 'tutor-cmt-add';
+    btn.title = 'Ask or note something about this block. Select text first to quote it.';
+    var list = mk('div', 'display:flex;flex-direction:column;'); list.className = 'tutor-cmt-list';
+    rail.appendChild(btn); rail.appendChild(list);
+    block.appendChild(rail);
+    var r = { el: block, id: id, rail: rail, btn: btn, list: list, compose: null, dirty: false };
+    block.__cmtRail = r;
+    rails.push(r);
+    btn.addEventListener('click', function () {
+      var rect = block.getBoundingClientRect();  // open the box near what is on screen, not at the block's top
+      var frac = rect.top < 0 && rect.height ? Math.min(0.95, (80 - rect.top) / rect.height) : 0;
+      openComposer(r, { quote: '', frac: frac, parent: '' });
+    });
+    try { if (window.ResizeObserver) new window.ResizeObserver(queueLayout).observe(block); } catch (e) {}
+    return r;
+  }
+  function layoutRail(r) {
+    var b = r.el;
+    if (!b.isConnected) return;
+    b.style.minHeight = '';
+    var rect = b.getBoundingClientRect();
+    if (!rect.width) return;  // inside a closed fold
+    var room = document.documentElement.clientWidth - rect.right - 28;
+    var kids = Array.prototype.slice.call(r.list.children);
+    if (room >= 220) {
+      r.rail.style.cssText = 'position:absolute;top:0;left:calc(100% + 14px);width:' + Math.min(340, Math.floor(room)) +
+        'px;display:flex;flex-direction:column;font-size:.86rem;line-height:1.45;text-align:left;';
+      var h = b.offsetHeight, y = r.btn.offsetHeight;
+      kids.forEach(function (n) {
+        var mt = Math.max(8, Math.round((+n.getAttribute('data-frac') || 0) * h) - y);
+        n.style.marginTop = mt + 'px';
+        y += mt + n.offsetHeight;
+      });
+      if (y > h) b.style.minHeight = y + 'px';
+    } else {
+      r.rail.style.cssText = 'position:static;display:flex;flex-direction:column;font-size:.9rem;line-height:1.45;' +
+        (kids.length ? 'border-top:1px dashed var(--line,rgba(127,127,127,.45));padding-top:8px;' : '');
+      kids.forEach(function (n) { n.style.marginTop = '8px'; });
+    }
+  }
+  function layoutAll() { layQueued = false; rails.forEach(layoutRail); }
+  function queueLayout() {
+    if (layQueued) return;
+    layQueued = true;
+    // a frame may never come (background tab, headless render): the timer is the fallback
+    if (window.requestAnimationFrame) window.requestAnimationFrame(layoutAll);
+    window.setTimeout(function () { if (layQueued) layoutAll(); }, 120);
+  }
+  function turn(card, c) {
+    card.appendChild(mk('div', HEAD, 'You' + (hhmm(c.at) ? ' \u00b7 ' + hhmm(c.at) : '')));
+    card.appendChild(mk('div', 'white-space:pre-wrap;', c.text));
+    var v = verdicts[c.q];
+    if (v && v.text) {
+      var a = mk('div', 'background:rgba(127,127,127,.10);border-radius:4px;padding:6px 8px;display:flex;flex-direction:column;gap:2px;');
+      a.className = 'tutor-cmt-reply';
+      a.appendChild(mk('div', HEAD, 'Tutor' + (hhmm(v.at) ? ' \u00b7 ' + hhmm(v.at) : '')));
+      fillText(a, v.text);
+      card.appendChild(a);
+      return true;
+    }
+    card.appendChild(mk('div', 'color:var(--muted,#667);font-size:.92em;', 'Sent. The reply will appear here.'));
+    return false;
+  }
+  function noteCard(r, c, orphan) {
+    var card = mk('div', CARD); card.className = 'tutor-cmt';
+    card.setAttribute('data-frac', orphan ? 1 : (c.frac || 0));
+    card.setAttribute('data-cq', c.q);
+    if (orphan) card.appendChild(mk('div', HEAD, 'On ' + c.block + ' (an earlier version of this page)'));
+    if (c.quote) card.appendChild(mk('div', 'color:var(--muted,#667);font-style:italic;border-left:2px solid var(--line,rgba(127,127,127,.45));padding-left:8px;', '\u201c' + c.quote + '\u201d'));
+    var answered = turn(card, c);
+    cmts.forEach(function (k) { if (k.parent === c.q) answered = turn(card, k); });
+    if (answered) {
+      var rb = mk('button', GHOST, 'Reply'); rb.type = 'button';
+      rb.addEventListener('click', function () { openComposer(r, { quote: '', frac: c.frac || 0, parent: c.q }); });
+      card.appendChild(rb);
+    }
+    return card;
+  }
+  function renderComments() {
+    if (!CMT_ON) return;
+    var stamp = JSON.stringify(cmts.map(function (c) { var v = verdicts[c.q] || {}; return [c.q, v.at || '', (v.text || '').length]; })) + '|' + rails.length;
+    if (stamp === cmtStamp) return;
+    cmtStamp = stamp;
+    var roots = {};
+    cmts.forEach(function (c) {
+      if (c.parent) return;
+      var el = findBlock(c.block), r = el ? railFor(el) : null, orphan = false;
+      if (!r) { r = rails[rails.length - 1]; orphan = true; }
+      if (!r) return;
+      (roots[rails.indexOf(r)] = roots[rails.indexOf(r)] || []).push({ c: c, orphan: orphan });
+    });
+    rails.forEach(function (r, i) {
+      if (r.compose) { r.dirty = true; return; }  // never redraw under an open box
+      r.dirty = false;
+      r.list.textContent = '';
+      (roots[i] || []).sort(function (a, b) { return (a.c.frac - b.c.frac) || (a.c.at < b.c.at ? -1 : 1); })
+        .forEach(function (x) { r.list.appendChild(noteCard(r, x.c, x.orphan)); });
+      if (r.list.childNodes.length) typeset(r.list);
+    });
+    queueLayout();
+  }
+  function closeComposer(r) {
+    if (r.compose && r.compose.parentNode) r.compose.parentNode.removeChild(r.compose);
+    r.compose = null;
+    if (r.dirty) { cmtStamp = null; renderComments(); } else queueLayout();
+  }
+  function openComposer(r, o) {
+    if (r.compose) closeComposer(r);
+    var box = mk('div', CARD); box.className = 'tutor-cmt-compose';
+    box.setAttribute('data-frac', o.frac || 0);
+    if (o.quote) box.appendChild(mk('div', 'color:var(--muted,#667);font-style:italic;border-left:2px solid var(--line,rgba(127,127,127,.45));padding-left:8px;', '\u201c' + o.quote + '\u201d'));
+    var ta = mk('textarea', 'min-height:4.4rem;font-size:.9rem;');
+    ta.setAttribute('aria-label', o.parent ? 'Reply to the tutor' : 'Comment on ' + r.id);
+    ta.placeholder = o.parent ? 'Reply' : 'Question or comment';
+    var row = mk('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;');
+    var sb = mk('button', SMALL, 'Send'); sb.type = 'button'; sb.className = 'tutor-cmt-send';
+    var cb = mk('button', GHOST + 'align-self:center;', 'Cancel'); cb.type = 'button';
+    var st = mk('span', 'color:var(--muted,#667);font-size:.92em;'); st.setAttribute('role', 'status');
+    row.appendChild(sb); row.appendChild(cb); row.appendChild(st);
+    box.appendChild(ta); box.appendChild(row);
+    var before = null;  // keep the box beside the passage it is about
+    Array.prototype.some.call(r.list.children, function (n) {
+      if ((+n.getAttribute('data-frac') || 0) > (o.frac || 0)) { before = n; return true; }
+      return false;
+    });
+    r.list.insertBefore(box, before);
+    r.compose = box;
+    layoutRail(r);
+    try { ta.focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' }); } catch (e) { ta.focus(); }
+    cb.addEventListener('click', function () { closeComposer(r); });
+    var go = function () {
+      var raw = String(ta.value || '').trim().slice(0, MAX_ANSWER);
+      if (!clean(raw)) { st.textContent = 'Write something first.'; return; }
+      var q, n = 1;
+      if (o.parent) { while (cmtFind(o.parent + ' /' + n)) n++; q = o.parent + ' /' + n; }
+      else { while (cmtFind('Comment: ' + r.id + ' #' + n)) n++; q = 'Comment: ' + r.id + ' #' + n; }
+      sb.disabled = true; st.textContent = 'Sending...';
+      send({ q: q, kind: 'comment', answer: raw + (o.quote ? ' [on: "' + o.quote + '"]' : ''), question: '', el: r.el, newThread: true,
+             meta: { block: r.id, quote: o.quote || '', frac: o.frac || 0, parent: o.parent || '', text: raw } })
+        .then(function () {
+          cmts.push({ q: q, block: r.id, quote: o.quote || '', frac: o.frac || 0, text: raw, at: localIso(), parent: o.parent || '' });
+          cmtPersist();
+          r.dirty = true;
+          closeComposer(r);
+        })
+        .catch(function (err) {
+          sb.disabled = false;
+          st.textContent = failMessage(err && err.code) + ' Your text is still in the box.';
+        });
+    };
+    sb.addEventListener('click', go);
+    ta.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); go(); } });
+  }
+  function hideChip() { if (chip) chip.style.display = 'none'; }
+  function onSelect() {
+    var sel = window.getSelection ? window.getSelection() : null;
+    if (!sel || sel.isCollapsed || !sel.rangeCount) { hideChip(); return; }
+    var range = sel.getRangeAt(0);
+    var node = range.commonAncestorContainer;
+    var block = blockOf(node.nodeType === 1 ? node : node.parentElement);
+    var quote = clean(sel.toString()).slice(0, 240);
+    if (!block || !quote) { hideChip(); return; }
+    var rects = range.getClientRects();
+    var last = rects.length ? rects[rects.length - 1] : range.getBoundingClientRect();
+    var br = block.getBoundingClientRect();
+    if (!chip) {
+      chip = mk('button', GHOST + 'position:absolute;z-index:50;box-shadow:0 1px 4px rgba(0,0,0,.25);color:var(--accent,#0f6e78);', 'Comment');
+      chip.type = 'button'; chip.className = 'tutor-cmt-chip';
+      chip.addEventListener('mousedown', function (ev) { ev.preventDefault(); });  // keep the selection
+      chip.addEventListener('click', function () {
+        var c = chip.__ctx, r = c && railFor(c.block);
+        hideChip();
+        try { window.getSelection().removeAllRanges(); } catch (e) {}
+        if (r) openComposer(r, { quote: c.quote, frac: c.frac, parent: '' });
+      });
+      document.body.appendChild(chip);
+    }
+    chip.__ctx = { block: block, quote: quote,
+                   frac: br.height ? Math.max(0, Math.min(0.97, (range.getBoundingClientRect().top - br.top) / br.height)) : 0 };
+    chip.style.display = 'block';
+    var sx = window.pageXOffset || 0, sy = window.pageYOffset || 0;
+    chip.style.left = Math.min(sx + last.right + 6, sx + document.documentElement.clientWidth - 96) + 'px';
+    chip.style.top = (sy + last.bottom + 4) + 'px';
+  }
+  function setupComments() {
+    if (!CMT_ON) return;
+    if (!cmtInit) {
+      cmtInit = true;
+      document.addEventListener('mouseup', function () { setTimeout(onSelect, 0); });
+      document.addEventListener('keyup', function (ev) { if (ev.shiftKey || ev.key === 'Shift') setTimeout(onSelect, 0); });
+      window.addEventListener('resize', queueLayout);
+      window.addEventListener('load', queueLayout);
+      document.addEventListener('toggle', queueLayout, true);
+    }
+    var blocks = document.querySelectorAll(CMT_SEL), fresh = false;
+    for (var i = 0; i < blocks.length; i++) {
+      if (!blocks[i].__cmtRail && !blocks[i].closest('.tutor-cmt-rail') && railFor(blocks[i])) fresh = true;
+    }
+    if (fresh) { cmtStamp = null; renderComments(); }
+  }
+
   function wireCopyAll(btn) {
     if (btn.__tutorWired) return;
     btn.__tutorWired = true;
@@ -380,6 +724,7 @@
     for (var i = 0; i < boxes.length; i++) wire(boxes[i]);
     var copies = document.querySelectorAll('button[data-tutor-copy-all]');
     for (var j = 0; j < copies.length; j++) wireCopyAll(copies[j]);
+    setupComments();
   }
 
   var queued = false;
@@ -389,7 +734,7 @@
     Promise.resolve().then(function () { queued = false; wireAll(); });
   }
 
-  window.TutorSubmit = { send: send, wire: wireAll, clean: clean, docId: docId, version: '2026-11-14' };
+  window.TutorSubmit = { send: send, wire: wireAll, clean: clean, docId: docId, leadPlan: leadPlan, version: '2026-12-10' };
   comments();  // resolve the namespace early, so a click sends straight away
   watchVerdicts();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireAll);

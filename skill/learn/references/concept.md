@@ -3,46 +3,37 @@
 The aim is a causal model the owner can run in their head. They should be able to predict what
 happens in a case they have not seen, and say why.
 
-## Source-based by default (owner decision, 2026-11-15)
+## A module built from a source (the one current procedure, 2026-12-12)
 
-**Corrected the same day (owner, f103): the source feeds a module; it does not replace it.** The first trial ran
-as "a pdf and inconveniently framed questions" in chat and the owner rejected it. A concept lesson is a page in
-the usual format whose content, order, figures and exercises come from the vetted source (SKILL.md, Prepare).
-Where the bullets below say "no page", "reading brief" or "questions in chat", this paragraph wins; what still
-holds from them: check the source before naming it, link it per section, note where it is wrong, and the lab.
-
-For concept topics the material is a vetted source, not a tutor-written page.
+A concept lesson is a page in the usual format whose content, order, figures and exercises come from a vetted
+source (owner, 2026-11-15, f103: the source feeds a module; it does not replace it). The first source-based
+trial ran as "a pdf and inconveniently framed questions" in chat, with a reading brief and no page, and the
+owner rejected it; that mode is retired (`prepare.md`). A reading-only session the owner asks for still
+runs on a page: the sections linked, the brief, and a box per question. The page is prepared like any other
+(`prepare.md`, steps 4 and 5), and an adapted part follows its passage (`authoring.md`).
 
 - **Material:** a textbook chapter, paper or lecture notes, named with section numbers and a link. Check that the
-  source exists and that the sections cover what you say before naming them.
-- **Problems:** the source's own exercises, its claims to derive or reproduce, or problems the owner poses. The
-  tutor does not author explanation blocks for a concept topic.
+  source exists and that the sections cover what you say before naming them; link it per section for depth.
+- **Problems:** the source's own exercises, its claims to derive or reproduce, or problems the owner poses,
+  each on the page where its idea appears, with its own formulas.
 - **Short questions along the reading are wanted** (owner, 2026-11-15: "questions don't have to be hard - simple
   ones still help maintain the attention"). One or two per section, each a single plain ask that takes no
   decoding: a quantity, a sign, a yes/no with one reason, in mathematical terms where the content is. Easy is
   fine. What is not fine is a simple point wrapped in an ask that takes work to interpret.
-- **The tutor's part:**
-  - a reading brief of at most five lines (sections, what to skip, what to look for);
-  - answers to the owner's questions as they come, short, in mathematical terms where the content is mathematical;
-  - the lab: experiments in the owner's setting (below, "Building things");
-  - grading the owner's solutions and derivations;
-  - a one-line note where the source is wrong or dated.
-- **A page is optional:** answer boxes for the source's exercises, if the owner wants to submit there. No
-  tutor-authored explanation blocks on it.
-- **Stop rule for the mode:** the first source-based session is a 30-minute trial. More than one correction from
-  the owner about the tutoring means stop and ask, not repair in the session.
+- **The tutor's part besides the page:** answers to the owner's questions as they come, short, in the margin
+  and in mathematical terms where the content is mathematical; the lab (below, "Building things"); grading
+  the owner's solutions and derivations; a one-line note where the source is wrong or dated.
 
-Why: stateful-nets S1 (2026-11-13 to 11-15) drew 18 feedback rows in two days. Tutor-written questions for an
-expert were trivial, pedantic or cost more to decode than to answer, and the LLM cold reader rated them worth
-answering. More rules and reviewers did not converge; the owner chose to remove the weak link. The loop below
-applies to the lab and to explanations the owner asks for. It is not a mandate to write a page.
+Why the source leads: stateful-nets S1 (2026-11-13 to 11-15) drew 18 feedback rows in two days. Tutor-written
+questions for an expert were trivial, pedantic or cost more to decode than to answer, and the LLM cold reader
+rated them worth answering. The source's order and exercises are the remedy; the page is how they are delivered.
 
 ## Loop: predict, observe, explain
 
 1. **Elicit their model first, when they have one to test.** If the owner already knows something
    about the mechanism, they sketch how they think it works before you teach: a causal chain or
    diagram in words, plus one prediction with confidence. Misconceptions surface here; that's the
-   point. If they have nothing to sketch, teach first (SKILL.md: "Attempt first when it pays") and
+   point. If they have nothing to sketch, teach first (SKILL.md: "The right level of help") and
    use the prediction on the first contrasting case instead.
 2. **Contrasting cases.** Give two situations that differ in one factor and have them predict both
    outcomes. Contrasts expose which variables their model actually uses.
@@ -80,7 +71,7 @@ offer. Never put them in data or simulation output presented as real.
 
 ## Exit test
 
-Pick one of these:
+One meaningful response (SKILL.md, Session shape), one of these:
 - **Transfer:** apply the mechanism to a system the material didn't cover.
 - **Teach-back under attack:** the owner explains it; you attack the weakest link until it holds or
   breaks.

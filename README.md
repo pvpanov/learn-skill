@@ -14,7 +14,7 @@ and `references/recurring-feedback.md` records which rules are now enforced by a
 | Path | What |
 | --- | --- |
 | `skill/learn/SKILL.md` | The live-session tutor contract: session start, rules, explain-and-verify, traps, close. |
-| `skill/learn/references/` | Phase & type playbooks (`prepare.md`, `authoring.md`, `pages.md`, `maintenance.md`, `paper.md`, `concept.md`, `practical.md`), `evidence.md`, design notes and the recurring-feedback ledger. |
+| `skill/learn/references/` | Phase & type playbooks (`prepare.md`, `authoring.md`, `pages.md`, `maintenance.md`, `paper.md`, `concept.md`, `practical.md`), `evidence.md`, `teaching-practice.md` (teaching research checked against the learner's complaints), design notes and the recurring-feedback ledger. |
 | `skill/learn/scripts/learn.py` | State CLI: topics, booked sessions, FSRS-6 review scheduling, coverage ledgers (`coverage.md`), feedback repeat detection and drain queue, `prep-check` and `ready-check` gates. Stdlib only; `python learn.py selftest`. |
 | `skill/learn/scripts/check_page.py`, `check_explanations.py`, `render_check.py`, `check_cards.py` | Pre-publish and live-session gates for HTML study pages: script & control-char sanity, one Submit and Hint button per question box, inline verdict rendering, factual block audits, and drill-card state checks. |
 | `skill/learn/scripts/test_student.py` | Blind cold-reader and answer-key comparison gate (`DECODE`, `EFFORT`, `IMPORTED-GIVENS`), plus calibration fixtures built from rejected material. |

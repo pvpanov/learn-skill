@@ -10,7 +10,8 @@ Loads the page in headless Chrome with a fake `window.claude` (comments + an emp
   - no uncaught script error or unhandled rejection;
   - every <figure> inside a data-explain block draws something: its svg/img/canvas renders at least 120x40 px
     (folds are opened first), an svg has marks, an img loaded (f074: explanations need figures that show);
-  - a page whose static HTML has answer boxes renders at least one.
+  - a page whose static HTML has answer boxes renders at least one;
+  - with margin comments on (data-comments="on" on the script tag), every data-explain block has its Comment button.
 A db-driven page (items come from the artifact db) renders no items under the empty stub; that is not a FAIL.
 
 Why: 2026-11-09 a raw U+2028 in the tabpfn page's regex killed its script, so no Submit button rendered, and
@@ -47,7 +48,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__errors.pus
   function vsnap() {
     var t = document.querySelector('textarea[data-q]');
     var docs = t ? [{ id: 'v', exists: true, data: function () {
-      return { q: t.getAttribute('data-q'), text: 'RENDER_CHECK verdict', at: '2026-01-01T00:00:00Z' }; } }] : [];
+      return { q: t.getAttribute('data-q'), text: 'Right. RENDER_CHECK verdict leads with its point. The detail follows it.', at: '2026-01-01T00:00:00Z' }; } }] : [];
     return { metadata: { fromCache: false }, docs: docs, size: docs.length, empty: !docs.length, forEach: function (f) { docs.forEach(f); } };
   }
   var vcoll = { onSnapshot: function (cb) { setTimeout(function () { cb(vsnap()); }, 400); return function () {}; },
@@ -64,6 +65,10 @@ window.addEventListener('unhandledrejection', function (e) { window.__errors.pus
 </script>"""
 
 DRIVER = """<script>
+// Folds are opened well before the measurement: a block inside one is laid out (its comment rail too) only then.
+setTimeout(function () {
+  Array.prototype.forEach.call(document.querySelectorAll('details'), function (d) { d.open = true; });
+}, 1800);
 setTimeout(function () {
   var boxes = Array.prototype.slice.call(document.querySelectorAll('textarea[data-q]'));
   // Figures in explanation blocks must actually draw something (f074): open folds, then measure.
@@ -83,11 +88,36 @@ setTimeout(function () {
     var q = t.getAttribute('data-q') || '';
     return !(t.closest && t.closest('.ask')) && !/^Ask[ ]*:/i.test(q) && !t.hasAttribute('data-no-hint');
   }).length;
+  // Layout on a wide window (f152): how much of it the text column uses, whether the comment rail sits beside its
+  // block, and whether a display formula scrolls sideways.
+  var W = window.innerWidth, colW = 0, railW = 0, railBad = [], mathOver = [];
+  Array.prototype.forEach.call(document.querySelectorAll('[data-explain]'), function (b) {
+    colW = Math.max(colW, b.getBoundingClientRect().width);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-explain] > .tutor-cmt-rail'), function (r) {
+    var b = r.parentElement.getBoundingClientRect(), rr = r.getBoundingClientRect(), id = r.parentElement.getAttribute('data-explain');
+    railW = Math.max(railW, rr.width);
+    if (getComputedStyle(r).position !== 'absolute') railBad.push(id + ': the notes fall under the block, not beside it');
+    else if (rr.left < b.right - 1 || rr.right > W + 1) railBad.push(id + ': rail at ' + Math.round(rr.left) + '-' + Math.round(rr.right) + ' px');
+  });
+  var disp = document.querySelectorAll('mjx-container[display="true"], .MathJax_Display, .katex-display');
+  Array.prototype.forEach.call(disp, function (m) {
+    var p = m.parentElement, blk = m.closest('[data-explain]');
+    var mw = Math.round(m.getBoundingClientRect().width);  // a parent's scrollWidth would count the comment rail
+    if (m.scrollWidth > m.clientWidth + 2 || (p && mw > p.clientWidth + 2))
+      mathOver.push((blk ? blk.getAttribute('data-explain') : 'page') + ': ' + Math.max(m.scrollWidth, mw) + ' px in ' + Math.min(m.clientWidth, p ? p.clientWidth : m.clientWidth) + ' px');
+  });
   var out = { boxes: boxes.length, buttons: document.querySelectorAll('button.tutor-submit').length,
+              winW: W, colW: Math.round(colW), railW: Math.round(railW), railBad: railBad, mathOver: mathOver,
+              dispN: disp.length, pageScroll: document.documentElement.scrollWidth - W,
               hints: document.querySelectorAll('button.tutor-hint').length, wantHints: wantHints,
               figs: figs.length, blank: blank,
+              cmtOn: !!document.querySelector('script[src*="submit-to-tutor.js"][data-comments="on"]'),
+              cmtBlocks: document.querySelectorAll('[data-explain]').length,
+              cmtButtons: document.querySelectorAll('[data-explain] > .tutor-cmt-rail > button.tutor-cmt-add').length,
               verdicts: Array.prototype.filter.call(document.querySelectorAll('.tutor-verdict'), function (v) {
                 return !v.hidden && /RENDER_CHECK verdict/.test(v.textContent); }).length,
+              lead: (function () { var s = document.querySelector('.tutor-verdict strong'); return s ? s.textContent : ''; })(),
               unwired: boxes.filter(function (t) { return !t.__tutorWired; }).map(function (t) { return t.getAttribute('data-q'); }),
               other: Array.prototype.filter.call(document.querySelectorAll('button'), function (b) {
                 return !b.classList.contains('tutor-submit') && /submit/i.test(b.textContent); }).length,
@@ -96,6 +126,10 @@ setTimeout(function () {
   document.body.appendChild(pre);
 }, 2500);
 </script>"""
+
+
+WIDE_WINDOW = 1440   # px; the owner's window on 2026-12-10 was 1414
+COLUMN_SHARE = 0.60  # of the window, for the widest explanation block (the 46rem column was 51%)
 
 
 def browser() -> str | None:
@@ -133,7 +167,8 @@ def render(page: Path) -> tuple[int, str]:
         try:
             r = subprocess.run([exe, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                                 f"--user-data-dir={t / 'profile'}", "--allow-file-access-from-files",
-                                "--virtual-time-budget=6000", "--dump-dom", out.as_uri()],
+                                f"--window-size={WIDE_WINDOW},900", "--virtual-time-budget=6000", "--dump-dom",
+                                out.as_uri()],
                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90)
         except subprocess.TimeoutExpired:
             return 2, "browser timed out"
@@ -155,17 +190,51 @@ def render(page: Path) -> tuple[int, str]:
         fails.append(f"{res.get('wantHints')} question/review boxes need a Hint button but {res.get('hints')} rendered")
     if static_boxes(html) and not res["boxes"]:
         fails.append("the HTML has answer boxes but none rendered")
+    if res.get("cmtOn") and res.get("cmtButtons") != res.get("cmtBlocks"):
+        fails.append(f"margin comments are on but {res.get('cmtButtons')} Comment buttons rendered for "
+                     f"{res.get('cmtBlocks')} explanation blocks")
     if res.get("blank"):
         fails.append("figures that draw nothing: " + "; ".join(map(str, res["blank"][:6])))
+    # f152 (owner, 2026-12-10, on a 1414 px window with a 46rem column: "the learning units should be wider - i
+    # have a lot of space to the left and to the right"). Measured at a WIDE_WINDOW px window.
+    win, col = res.get("winW") or 0, res.get("colW") or 0
+    wide = win >= 1200 and col > 0
+    unused = win - col - ((res.get("railW") or 0) + 14 if res.get("cmtOn") else 0)
+    if wide and col < COLUMN_SHARE * win:
+        fails.append(f"the text column is {col} px of a {win} px window ({100 * col // win}%): the owner has that "
+                     f"space; it should use at least {int(COLUMN_SHARE * 100)}% (assets/page-skeleton.html: .wrap and "
+                     "its 'wide column' block)")
+    if wide and res.get("cmtOn") and res.get("railBad"):
+        fails.append("margin comments do not fit beside their block on a wide window: " + "; ".join(res["railBad"][:4])
+                     + " (centre the column and the rail together: the 'wide column' block of page-skeleton.html)")
+    if wide and res.get("pageScroll", 0) > 2:
+        fails.append(f"the page scrolls sideways by {res['pageScroll']} px in a {win} px window")
+    if wide and res.get("mathOver") and unused >= 60:
+        fails.append(f"{len(res['mathOver'])} display formula(s) scroll sideways while {unused} px of the window is "
+                     "unused: " + "; ".join(res["mathOver"][:4]))
     if static_boxes(html) and res["boxes"] and not res.get("verdicts"):
         fails.append("a verdict in the page db (collection 'verdicts') is not shown under its answer box: the page "
                      "needs the current shared submit-to-tutor.js, so the owner sees verdicts on the page itself")
+    if static_boxes(html) and res["boxes"] and res.get("verdicts") and res.get("lead") != "Right. RENDER_CHECK verdict leads with its point.":
+        fails.append("a verdict's first substantive sentence is not shown in bold (got "
+                     f"{res.get('lead')!r}): the page folder holds an old submit-to-tutor.js; copy the shared one")
     summary = (f"{res['boxes']} answer boxes, {res['buttons']} Submit buttons, {len(res['errors'])} script errors, "
-               f"{res.get('figs', 0)} explanation figure(s) drawn")
+               f"{res.get('figs', 0)} explanation figure(s) drawn"
+               + (f", {res.get('cmtButtons')} Comment buttons" if res.get("cmtOn") else "")
+               + (f", column {col} of {win} px" if wide else "")
+               + (f", {len(res.get('mathOver') or [])} of {res.get('dispN')} display formulas scroll sideways"
+                  if res.get("dispN") else (", display formulas not measured (MathJax did not load)"
+                                            if re.search(r"\\\[", html) else "")))
     return (1, "FAIL " + " | ".join(fails) + f" ({summary})") if fails else (0, f"ok: {summary}")
 
 
 def selftest() -> int:
+    # f158: the sentence the page script shows in bold (leadPlan in submit-to-tutor.js), without a browser
+    node = shutil.which("node")
+    if node:
+        r = subprocess.run([node, str(Path(__file__).parent / "tests" / "test_lead.js"), str(ASSETS / "submit-to-tutor.js")],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert r.returncode == 0, r.stdout + r.stderr
     if not browser():
         print("selftest skipped: no browser")
         return 0
@@ -197,6 +266,43 @@ def selftest() -> int:
                         encoding="utf-8")
         code, msg = render(figs)
         assert code == 0 and "1 explanation figure(s) drawn" in msg, msg
+        skel = re.search(r"(?s)@media \(min-width: 1100px\) \{.*?\n\}", (ASSETS / "page-skeleton.html").read_text(encoding="utf-8"))
+        assert skel, "page-skeleton.html lost its 'wide column' block"
+        wide_css = "[data-explain]{position:relative}.wrap{max-width:68rem;margin:0 auto}" + skel.group(0)
+        figs.write_text(f'<style>{wide_css}</style><div class="wrap">' + fig + '<div data-explain="S2"><p>text</p></div>'
+                        '<textarea data-q="a"></textarea></div>'
+                        '<script src="submit-to-tutor.js" data-comments="on"></script>', encoding="utf-8")
+        code, msg = render(figs)
+        assert code == 0 and "2 Comment buttons" in msg, msg
+        # f152: on a wide window the column uses the window, and the comment rail still sits beside its block.
+        lay = lambda css, attr="": (f'<style>{css}</style><div class="wrap"><div data-explain="E1"><p>text</p></div>'
+                                    f'<textarea data-q="a"></textarea></div><script src="submit-to-tutor.js"{attr}></script>')
+        figs.write_text(lay(".wrap{max-width:46rem;margin:0 auto}"), encoding="utf-8")
+        code, msg = render(figs)
+        assert code == 1 and "the text column is 736 px of a 14" in msg and "(51%)" in msg, msg
+        figs.write_text(lay(".wrap{max-width:68rem;margin:0 auto}"), encoding="utf-8")
+        code, msg = render(figs)
+        assert code == 0 and "column 1088 of 14" in msg, msg
+        figs.write_text(lay(".wrap{max-width:68rem;margin:0 auto}", ' data-comments="on"'), encoding="utf-8")
+        code, msg = render(figs)
+        assert code == 1 and "do not fit beside their block" in msg and "E1: the notes fall under the block" in msg, msg
+        figs.write_text(lay(wide_css, ' data-comments="on"'), encoding="utf-8")
+        code, msg = render(figs)
+        assert code == 0 and "1 Comment buttons" in msg, msg
+        figs.write_text(lay(".wrap{max-width:68rem;margin:0 auto}.wide{width:1900px}").replace("<p>text</p>", '<p class="wide">t</p>'),
+                        encoding="utf-8")
+        code, msg = render(figs)
+        assert code == 1 and "scrolls sideways" in msg, msg
+        figs.write_text(lay(".wrap{max-width:64rem;margin:0 auto}mjx-container{display:block;overflow-x:auto}.long{display:inline-block;width:1300px}")
+                        .replace("<p>text</p>", '<p>text</p><mjx-container display="true"><span class="long">x</span></mjx-container>'),
+                        encoding="utf-8")
+        code, msg = render(figs)
+        assert code == 1 and "1 display formula(s) scroll sideways while" in msg and "E1: 1300 px in 1024 px" in msg, msg
+        figs.write_text(lay(".wrap{max-width:64rem;margin:0 auto}mjx-container{display:block;overflow-x:auto}.long{display:inline-block;width:900px}")
+                        .replace("<p>text</p>", '<p>text</p><mjx-container display="true"><span class="long">x</span></mjx-container>'),
+                        encoding="utf-8")
+        code, msg = render(figs)
+        assert code == 0 and "0 of 1 display formulas scroll sideways" in msg, msg
     print("selftest ok")
     return 0
 

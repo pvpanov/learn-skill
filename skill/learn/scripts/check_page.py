@@ -34,6 +34,8 @@ submit-to-tutor.js through an agent's file-write tool turned its backslash-u esc
 """
 from __future__ import annotations
 
+import json
+from html import unescape as html_unescape
 import os
 import re
 import shutil
@@ -173,6 +175,119 @@ class Boxes(HTMLParser):
                                   '<div class="part"> (one box, several sub-questions)')
 
 
+# f153 (owner, 2026-12-10, after a question that was a 40th root, a logit and two linear equations: "not sure what
+# i'm supposed to take out of Q3 other than do arithmetic", "or at least, make the point clear"): every question
+# box says on the page what answering it is for.
+BOXQ_RE = re.compile(r"""(?is)<div\b[^>]*\bclass\s*=\s*["'](?=[^"']*(?<![\w-])box(?![\w-]))(?=[^"']*(?<![\w-])q(?![\w-]))[^"']*["'][^>]*>""")
+POINT_RE = re.compile(r"""(?is)<([a-z][\w-]*)\b[^>]*\bclass\s*=\s*["'][^"']*(?<![\w-])point(?![\w-])[^"']*["'][^>]*>(.*?)</\1\s*>""")
+QBOX_RE = re.compile(r"""(?is)<textarea\b([^>]*\bdata-q\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*)>""")
+
+
+def answered_labels(path: str) -> set[str]:
+    """data-q labels that already carry a verdict in the page's local verdict file (serve_page.py): closed boxes."""
+    vfile = os.path.splitext(path)[0] + ".verdicts.json"
+    try:
+        with open(vfile, encoding="utf-8") as f:
+            docs = json.load(f)
+    except (OSError, ValueError):
+        return set()
+    return {str(d.get("q", "")).strip() for d in docs.values()
+            if isinstance(d, dict) and d.get("verdict") in ("right", "partial", "wrong", "answer", "noted")}
+
+
+def point_findings(visible: str, text: str, answered: set[str]) -> list[str]:
+    """A FAIL per open question box with no point line between the start of its box and its answer box. Not asked
+    of Ask boxes, due reviews (the point of a recall prompt is the recall), boxes marked data-no-point (a drill or
+    vocabulary item) and boxes that already have their verdict."""
+    out = []
+    for m in QBOX_RE.finditer(visible):
+        q = (m.group(2) or m.group(3) or "").strip()
+        if (not q or re.match(r"(?i)(ask\s*:|review\b|r\d{3,}\b)", q) or re.search(r"(?i)\bdata-no-point\b", m.group(1))
+                or q in answered):
+            continue
+        opens = [o.start() for o in BOXQ_RE.finditer(visible, 0, m.start())]
+        span = visible[opens[-1] if opens else max(0, m.start() - 3000):m.start()]
+        if not any(len(re.sub(r"(?s)<[^>]*>", " ", pm.group(2)).split()) >= 3 for pm in POINT_RE.finditer(span)):
+            out.append(f"FAIL line {line_of(visible, m.start())}: question box \"{q}\" does not state its point: one line "
+                       "above the stem, <p class=\"point\">Point: ...</p>, saying what the learner is meant to take "
+                       "from answering it, without giving the answer away (a recall-only drill item: data-no-point on "
+                       "its textarea)")
+    return out
+
+
+# f157 (owner, 2026-12-10, on a stem that opened with the unit and "you may choose" and asked last: "X1 is
+# formulated in a crappy way - the 'you may choose' etc should come after the ask"): in a stem of more than a
+# sentence or two the ask comes first (what to produce and by what standard), then the target or definition, then
+# the givens and the freedoms. This reads the order only; whether the question is a good one is the reader's job.
+STEM_ORDER_WORDS = 40
+ORDER_LEVEL = "WARN"
+ASK_VERBS = ("give|state|write|describe|name|find|show|prove|derive|compute|calculate|explain|choose|pick|rank|order|"
+             "decide|say|tell|sketch|draw|mark|list|predict|compare|construct|make|build|identify|estimate|determine|"
+             "complete|fill in|match|classify|sort|label|translate|answer|play|sing|record|read|restate|check|test")
+ASK_RE = re.compile(r"(?i)(?:^|[,:;]\s+|\bthen\s+|\band\s+)(?:" + ASK_VERBS + r")\b|\btrue or false\b|\?\s*$")
+PART_DONE_RE = re.compile(r"""(?is)<div\b[^>]*\bclass\s*=\s*["'][^"']*(?<![\w-])part(?![\w-])[^"']*["'][^>]*>(?:(?!<div\b).)*?</textarea\s*>\s*</div\s*>""")
+
+
+def stem_sentences(span: str) -> list[str]:
+    """The stem a learner reads for one answer box, as sentences: the box from its start to the answer box, without
+    the parts that came before it, its kind label, its Point line and its markup; formulas count as one word."""
+    span = PART_DONE_RE.sub(" ", span)
+    span = POINT_RE.sub(" ", span)
+    span = re.sub(r"""(?is)<span\b[^>]*\bclass\s*=\s*["'][^"']*\bkind\b[^"']*["'][^>]*>.*?</span\s*>""", " ", span)
+    span = re.sub(r"(?s)\\\(.*?\\\)|\\\[.*?\\\]", " M ", span)
+    span = re.sub(r"(?is)</(p|li|div|h[1-6])\s*>", ". ", span)
+    text = " ".join(html_unescape(re.sub(r"(?s)<[^>]*>", " ", span)).split())
+    text = re.sub(r"\s+([.,;:?!])", r"\1", re.sub(r"([.?!:;,])(\s*\.)+", r"\1", text))
+    sents = [x.strip() for x in re.split(r"(?<=[.?!])\s+", text) if re.search(r"\w", x)]
+    return [re.sub(r"^\(?[a-z0-9]{1,2}\)\s*", "", x) for x in sents]
+
+
+def order_findings(visible: str, text: str, answered: set[str]) -> list[str]:
+    """One line per open question box whose stem runs past STEM_ORDER_WORDS words and whose first sentence holds no
+    ask (an imperative, 'true or false', or a question). Ask and review boxes, data-no-point drill items and boxes
+    already answered are left alone."""
+    out = []
+    for m in QBOX_RE.finditer(visible):
+        q = (m.group(2) or m.group(3) or "").strip()
+        if (not q or re.match(r"(?i)(ask\s*:|review\b|r\d{3,}\b)", q) or re.search(r"(?i)\bdata-no-point\b", m.group(1))
+                or q in answered):
+            continue
+        opens = [o.start() for o in BOXQ_RE.finditer(visible, 0, m.start())]
+        if not opens:
+            continue
+        sents = stem_sentences(visible[opens[-1]:m.start()])
+        if not sents or sum(len(x.split()) for x in sents) <= STEM_ORDER_WORDS or ASK_RE.search(sents[0]):
+            continue
+        at = next((i for i, x in enumerate(sents) if ASK_RE.search(x)), None)
+        where = f"its ask comes in sentence {at + 1} of {len(sents)}" if at is not None else "no sentence of it reads as an ask"
+        out.append(f"{ORDER_LEVEL} line {line_of(visible, m.start())}: question box \"{q}\" opens with setup (\"{sents[0][:70]}\"); "
+                   f"{where}. In a stem this long the ask comes first (what to produce and by what standard), then the "
+                   "target or definition, then the givens and what may be chosen")
+    return out
+
+
+# f160 (owner, 2026-12-10, on a session page that still carried the two parts finished three weeks earlier, folded at
+# the bottom with their answer boxes: "why is part 1 still on the stateful nets btw? shouldn't it be a different
+# documents? this is from a while before"): a session page carries that session's material only. What a fold of
+# earlier material looks like to a script: a <details> whose summary says so and which holds answer boxes.
+EARLIER_FOLD_RE = re.compile(r"(?is)<details\b[^>]*>\s*<summary\b[^>]*>(.*?)</summary\s*>(.*?)</details\s*>")
+EARLIER_WORDS_RE = re.compile(r"(?i)\b(reference\s*:\s*parts?\b|done (?:on|earlier|before|last)\b|(?:earlier|previous|last) "
+                              r"(?:session|sitting)\b|nothing new\b|already (?:done|answered|covered)\b)")
+
+
+def earlier_findings(visible: str) -> list[str]:
+    """A FAIL per fold that announces earlier, finished material and still holds answer boxes."""
+    out = []
+    for m in EARLIER_FOLD_RE.finditer(visible):
+        summary = " ".join(re.sub(r"(?s)<[^>]*>", " ", m.group(1)).split())
+        boxes = len(re.findall(r"(?is)<textarea\b[^>]*\bdata-q\s*=", m.group(2)))
+        if boxes and EARLIER_WORDS_RE.search(summary):
+            out.append(f"FAIL line {line_of(visible, m.start())}: the fold \"{summary[:70]}\" keeps {boxes} answer box(es) of "
+                       "material finished earlier on this session page: move it to its own page beside this one (with "
+                       "its verdicts) and leave one line saying what this page uses from it, with the link (pages.md)")
+    return out
+
+
 def check(path: str, assets: str = DEFAULT_ASSETS, review: bool = False, evidence: str | None = None) -> int:
     with open(path, "rb") as f:
         raw = f.read()
@@ -196,6 +311,10 @@ def check(path: str, assets: str = DEFAULT_ASSETS, review: bool = False, evidenc
                          visible):
         fails.append(f"FAIL line {line_of(text, m.start())}: the page tells the owner the reply is in a comment thread "
                      f"(\"{m.group(0)}\"); verdicts appear under the box (SKILL.md, Checks go on a page)")
+    fails.extend(point_findings(visible, text, answered_labels(path)))
+    fails.extend(earlier_findings(visible))
+    order = order_findings(visible, text, answered_labels(path))
+    fails.extend(x for x in order if x.startswith("FAIL"))
     p = Boxes()
     p.feed(text)
     p.close()
@@ -210,6 +329,7 @@ def check(path: str, assets: str = DEFAULT_ASSETS, review: bool = False, evidenc
                      "or an inline sendToClaude); answers would have no Submit to tutor")
     if not p.qs and not info["dynamic_q"]:
         p.warns.append("WARN: no textarea[data-q] on the page")
+    p.warns.extend(x for x in order if x.startswith("WARN"))
     for line in fails + p.warns:
         print(line)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -233,13 +353,22 @@ SUBMIT_STUB = "window.TutorSubmit = { send: function () { return Promise.resolve
 CLEAN_JS = ("var clean = function (x) { return x.replace(/[" + BSL + "u2028" + BSL + "u2029" + BSL + "u200B-"
             + BSL + "u200F" + BSL + "uFEFF]+/g, ' '); };")
 GOOD = ("<!doctype html><html><body>" + chr(10)
-        + '<div class="box q"><p>Q1</p>' + chr(10)
+        + '<div class="box q"><p class="point">Point: what the weight does to the state.</p><p>Q1</p>' + chr(10)
         + '  <div class="part"><p><strong>(a)</strong> Set w to 1.5. How does the state move, and why?</p><ul>'
         + "<li>What does the cell still know? What has it lost?</li></ul>"
         + '<textarea data-q="Q1a"></textarea></div>' + chr(10)
         + '  <div class="part"><textarea data-q="Q1b"></textarea></div>' + chr(10)
         + "</div>" + chr(10)
-        + '<div class="box q"><textarea data-q="Q2"></textarea></div>' + chr(10)
+        + '<div class="box q"><div class="part"><p class="point">Point: the recursion in one line.</p>'
+        + '<textarea data-q="Q2"></textarea></div></div>' + chr(10)
+        + '<div class="box q"><span class="kind">X1</span><div class="part"><p class="point">Point: what one gate can store.</p>'
+        + "<p>Give a pair of gate values that makes the state equal the count on every sequence, or prove that no pair does.</p>"
+        + "<p>Target: the count is zero on an event day and one more than the day before on any other day of the sequence.</p>"
+        + "<p>What you may choose at every step: any keep fraction between zero and one and any new content between minus one and one.</p>"
+        + '<textarea data-q="X1"></textarea></div></div>' + chr(10)
+        + '<div class="box q"><div class="part"><textarea data-q="Review r001"></textarea></div><div class="part">'
+        + '<textarea data-q="V1" data-no-point></textarea></div><div class="part"><textarea data-q="Done1"></textarea>'
+        + '</div></div><div class="box ask"><textarea data-q="Ask: E1"></textarea></div>' + chr(10)
         + "<script src=\"https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js\"></script>" + chr(10)
         + "<script>" + CLEAN_JS + "</script>" + chr(10)
         + "<script src=\"" + SUBMIT_JS + "\" data-drafts=\"off\"></script>" + chr(10)
@@ -248,6 +377,15 @@ BAD = ("<!doctype html><html><body>" + chr(10)
        + '<div class="box q"><div class="part"><p><strong>(a)</strong> Replace tanh by the identity. Derive the slopes. '
        + "Can another linear layer make it nonlinear? What happens to the parameters? And why?</p>"
        + '<textarea data-q="Q0"></textarea></div></div>' + chr(10)
+       + '<div class="box q"><div class="part"><p class="point">Point: what one gate can store.</p>'
+       + "<p>One unit with a scalar state and a keep fraction between zero and one. At every step you may choose any keep "
+       + "fraction and any new content between minus one and one, as functions of the event flag and the old state.</p>"
+       + "<p>Target: the count is zero on an event day and one more than the day before otherwise.</p>"
+       + "<p>Give a pair that makes the state equal the count, or prove that no pair does.</p>"
+       + '<textarea data-q="X9"></textarea></div></div>' + chr(10)
+       + '<details class="ref"><summary>Reference: parts 1 and 2 (done on 15 Nov, nothing new)</summary>'
+       + '<div class="box q"><div class="part"><p class="point">Point: an old one, kept here.</p><p>Why the gap?</p>'
+       + '<textarea data-q="Q7"></textarea></div></div></details>' + chr(10)
        + '<div class="box q"><p>Q1 (a) and (b). The verdict comes back in that box\'s thread.</p>' + chr(10)
        + '  <textarea data-q="Q1"></textarea>' + chr(10)
        + '  <textarea data-q="Q1"></textarea>' + chr(10)
@@ -275,6 +413,8 @@ def selftest() -> int:
         with open(os.path.join(d, "broken.js"), "w", encoding="utf-8", newline="") as f:
             f.write("var y = (;" + chr(10) + "var z = '" + chr(0x2028) + "';" + chr(10))
         results = {}
+        with open(os.path.join(d, "good.verdicts.json"), "w", encoding="utf-8") as f:
+            json.dump({"done1": {"q": "Done1", "verdict": "right", "text": "x"}}, f)  # an answered box is closed
         for name, html in (("good", GOOD), ("bad", BAD), ("nosubmit", NOSUBMIT)):
             p = os.path.join(d, name + ".html")
             with open(p, "w", encoding="utf-8", newline="") as f:
@@ -291,7 +431,10 @@ def selftest() -> int:
         rc, out = results["bad"]
         expect = ["U+2028", "U+2029", "U+200B", "does not parse", "duplicate data-q", "outside <div class=\"part\">",
                   "missing.js\"> not found", "broken.js line 1: does not parse", "broken.js line 2: raw U+2028",
-                  "loads no submit mechanism", "the reply is in a comment thread"]
+                  "loads no submit mechanism", "the reply is in a comment thread",
+                  'question box "Q0" does not state its point', 'question box "Q1" does not state its point',
+                  'question box "X9" opens with setup', "its ask comes in sentence 4 of 4",
+                  'the fold "Reference: parts 1 and 2 (done on 15 Nov, nothing new)" keeps 1 answer box(es)']
         missing = [e for e in expect if e not in out]
         if "question Q0" in out:
             missing.append("(question wording must not be linted: 'question Q0' was reported)")

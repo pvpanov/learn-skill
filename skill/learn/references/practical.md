@@ -135,14 +135,13 @@ what they did with what they rehearsed. Real conversations count for more than r
   Correct directly, with no hint, for: unfamiliar fixed expressions, typos outside the target, constructions not
   yet taught, and a repair that failed within the bounds. One "ready" covers the whole batch. If feedback lands
   after the session, the repair moves into the next session's focused block.
-- **Check schedule** for the Drill Book's corrected patterns (replaces the 1/3/7/14/30 ladder for language). This is
-  the language-drill schedule, kept on the page; it is separate from `learn.py review` items, which keep their own
-  floor (never sooner than 2 days). Immediate check = "immediate transfer";
-  next session (24–48 h) a cold, short production before notes; about 1 week later in another topic or format;
-  about 3 weeks later inside a communicative task. Add a day-3 check only after a failed or hint-dependent
-  next-day check. A failed immediate check: explain the contrast, no near-identical items, and an easier cold
-  attempt next day. Spontaneous correct use elsewhere can replace a scheduled check. Cold retrieval takes about 5 min per session.
-  Record outcomes as independent / after hint (repair, not a pass) / looked up (assisted) / target not observed.
+- **Corrected patterns: immediate repair, then the one scheduler** (pilot design, 2026-12-12, replacing the
+  Drill Book's own check ladder, which was a second review clock beside `learn.py review`). A corrected pattern
+  gets its immediate check (step 7) and, when worth re-testing, one review item; that item's schedule is the
+  only clock. A later communicative task may use the pattern where it fits. It replaces a due card only when it
+  tests the same capability at comparable demand and that step is observable on its own, decided before seeing
+  the answer, and it counts once. Record outcomes as independent / after hint (repair, not a pass) / looked up
+  (assisted) / target not observed.
 - **Words come back** (owner, 2026-11-15, f100: "i don't remember words, and on the next session i'm not prompted
   to remember the words that give me trouble"; `unknowns.md` had been write-only, 7 of 10 words never returned).
   Every word, phrase or structure the owner didn't know (asked about, looked up, given in a hint, corrected as a
@@ -155,13 +154,30 @@ what they did with what they rehearsed. Real conversations count for more than r
   sentence, *in een ander huis wonen* and *naar een andere plek brengen*, so *verhuizen* and *neerzetten* were
   never shown, and r019's task sentence contained its own target, *sturen*). The prompt leaves one way to answer:
   a gap with a cue in English, or "how do you say <meaning>". Never a situation that other correct words can
-  answer, and never a task sentence that contains the target or a paraphrase the owner can copy. A word that was
-  not shown is asked again on the spot in the forcing form; it is not left as "not shown". Due vocab items open
-  the next session, before the patterns, the ones missed last time first, and are never deferred for topic fit.
-  Together with the due patterns they take at most about a third of the session (tutor, 2026-11-22: fifteen due
-  items had come to 28 of a 30-minute session); the rest is the page's last batch, open and optional, keeps its
-  due date and stands first next time. Each later sighting of the
-  word in a task is a free extra retrieval; the FSRS item still keeps its own schedule.
+  answer, and never a task sentence that contains the target or a paraphrase the owner can copy. A word card the
+  owner answered with other correct Dutch was a broken prompt: `review ungraded`, rewrite it (`review edit
+  --prompt`), and it is asked in the forcing form when next selected, not again on the spot. Each later sighting
+  of the word in a task is a free extra retrieval; the FSRS item keeps its own schedule. An old item with two
+  words keeps its history: in the pilot its schedule is left alone and its words are practised for diagnosis
+  only; at rollout it is superseded (`review supersede`) and each word gets its own item from a fresh attempt
+  (`review add --supersedes`), never the combined interval. On a later miss, only the word that failed is
+  revisited.
+- **Due reviews take at most 9 minutes of a 30-minute session** (pilot design, 2026-12-12, replacing "about a
+  third" of 2026-11-22: that day 19 word and 9 pattern reviews were due, 55½ planned minutes at 1½ a word and 3
+  a pattern, at least seven blocks at 9 minutes, and the page had carried whatever did not fit). All reviews
+  together, less if needed; the ledger's `Review-minutes: 9` lets `prep-check` hold the key to it. The selection:
+  due words first; space kept for the oldest eligible pattern when both kinds wait; oldest due first within a
+  kind, a prior miss first on a tie; items that would expose one another skipped. `learn.py review list --due
+  --topic dutch --date <run date> --budget 9` prints it and the `Reviews:` line (four words and one pattern from
+  the snapshot). The rest keeps its dates in the queue; the page carries only the selection, plus at most a
+  compact route to optional practice. Repairing a miss uses the same budget; at the limit, stop starting cards
+  and finish the current feedback. While more than one block is due, `review add` refuses an item without
+  `--error`: no speculative cards for work that succeeded; new consequential errors and unknown words still get
+  an item each, one target per item. After
+  three ordinary blocks, compare the oldest waiting date, incoming items and first attempts completed: stuck
+  oldest items mean a collision or an overloaded kind (replace optional new material with retrieval in
+  context); intake still above capacity is reported to the owner once. Nothing is silently deleted, postponed
+  or marked learned.
 - **Drills run on a page, not in chat** (owner, 2026-11-08). The language drill-book artifact
   (source `topics/<slug>/drill-page/`)
   keeps items in its db collection `items` (id `<date>-b<batch>-<nn>`; fields `session`, `batch`, `n`, `en`,
@@ -195,7 +211,12 @@ link shown under the prompt, for news and video items, since `en` is plain text)
   alternative or a style preference. Mark optional improvements as optional; never log them as errors (Sol,
   `tutor-reviews/2026-11-08-sol-dutch.md`).
 - A free answer that doesn't use the target is "no diagnostic opportunity" unless the task really called for it.
-  Only count avoidance when the construction was the natural choice.
+  Only count avoidance when the construction was the natural choice. **Two separate judgments** (pilot design,
+  2026-12-12): a clear message arranging a different appointment succeeds even when a particular preposition
+  never occurs. Accept the message, leave the word unobserved and ungraded (`review ungraded`; it keeps its
+  date), and do not ask for it again on the spot; if exact retrieval matters, a constrained card asks for it on a
+  later occasion. A task that explicitly required
+  the form and got an incorrect attempt is a miss for that form.
 - Grade the target pattern separately from unrelated slips. A response that avoids the target is "not
   observed", not a pass (Astra, `tutor-reviews/2026-11-08-astra-dutch.md`).
 - **Formats rotate; translation is a diagnostic only** (owner, 2026-11-10, f065: three sessions ran as translation
@@ -235,6 +256,32 @@ link shown under the prompt, for news and video items, since `en` is plain text)
   the ledger head (`Pick-from`, `Mix-from`) and work for any topic that keeps a ledger. The tutor does not steer
   a session by the last remark or the last error: an error gets its review item, which comes back on its own
   schedule as one card; a wish of the owner's becomes a ledger row and takes its turn.
+- **Initial measurement: a timed sample is the main activity** (pilot design, 2026-12-12). From the ledger's
+  `Baseline-from`, `coverage dutch --pick` draws without replacement among the baseline rows still missing and
+  feasible; a row in `Baseline-blocked` (speaking, until a recording method is agreed) stays visibly
+  outstanding, and a typed answer never closes speaking. When every feasible row was drawn and repicked the draw
+  stops rather than falling back to rotation: block the row or name the owner's substitute with `Coverage-skip:`. One unseen sample per skill from official practice
+  material:
+  - listening: one passage under its playback rules; keep the first answers and time, replay only for diagnosis;
+  - reading: one text and its questions; keep the decisions, time and the key detail behind a miss;
+  - writing: two sentence items and a short functional response; keep the unedited text, time, whether the
+    recipient can act, and one consequential error;
+  - speaking: two short and one medium response under the prompt's timing; keep the first take, completeness and
+    time, from an agreed recording method or a teacher-observed attempt with provenance; pronunciation stays with
+    the teacher.
+
+  Before a sample starts, the page has delivered one hint and one verdict (`pages.md`). A sample that cannot run
+  (no microphone, a failed recording) is redrawn with `--repick "<reason>"`; it is not recorded and is no evidence.
+  An attempted sample is closed with `coverage dutch --done <row> --date <day it ran> --evidence "<where the first
+  answers, time and provenance are kept>"`, which writes a dated line under the ledger's `## Baseline samples`; the
+  day may be later than the booking but not before the draw or in the future. A row keeps its initial sample (a
+  second `--done` is refused), and blank or "not attempted" evidence closes nothing. A key built on a
+  baseline draw needs no `Theme:` line (official material; `prep-check` reads the draw). An explicit lesson
+  request wins. A repeated sample uses comparable fresh material. A short sample informs instruction and cannot
+  establish a CEFR level. When every feasible row has its sample, the draw returns to the weighted rotation.
+- **An ordinary 30-minute lesson:** five to nine minutes of reviews, fifteen for one meaningful task, the
+  balance for diagnosis and another attempt. The task comes first when a warm-up could supply its answer, and
+  the original attempt is kept once feedback starts.
 
 **Delivery.** Delivery needs audio. Until it's validated, judge content and structure from text,
 and judge delivery only from metrics (pace, pauses, filler words) if a transcript with timestamps

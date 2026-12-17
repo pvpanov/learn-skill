@@ -1,9 +1,9 @@
 {
- "note": "What each fixture page is meant to trigger. Never sent to a model; the pages have neutral names. A must-fail case counts only when a BLOCKING objection matches the intended defect (expect: block), an objection of either severity does (expect: flag), an IMPORTED-GIVENS line does (expect: imported), or the box comes back EFFORT decoding or with a DECODE entry that changes the answer (expect: decode); 'also' holds further expectations judged on the same reply. test_student.py keeps what the reader did on each page in calibration.json; ready-check fails while a must-flag page is missed or has not been run with the reader's prompt as it stands. The patterns were widened once after reading two runs' replies, so they are not a blind measure: read the reply. (test_student.py --fixtures), and a match is then confirmed by reading the reply. One control page (page-06, expect: clear; a reviewer-proposed fragment, not owner-accepted). Open: more controls, paired variants and the 3-runs criterion.",
+ "note": "What each fixture page is meant to trigger. Never sent to a model; the pages have neutral names. A must-fail case counts only when a BLOCKING objection matches the intended defect (expect: block), an objection of either severity does (expect: flag), an IMPORTED-GIVENS line does (expect: imported), or the box comes back EFFORT decoding or with a DECODE entry that changes the answer (expect: decode), or the box comes back ARITHMETIC yes (expect: arithmetic), or a part comes back PURPOSE none (expect: purpose) or with a matching OFF-TOPIC line (expect: offtopic); 'also' holds further expectations judged on the same reply. test_student.py keeps what the reader did on each page in calibration.json; ready-check fails while a must-flag page is missed or has not been run with the reader's prompt as it stands. The patterns were widened once after reading two runs' replies, so they are not a blind measure: read the reply. (test_student.py --fixtures), and a match is then confirmed by reading the reply. One control page (page-06, expect: clear; a reviewer-proposed fragment, not owner-accepted). Open: more controls, paired variants and the 3-runs criterion. Since 2026-12-10 the reader types its findings and the script types them again (a demonstration names an answer box or a wrong number): 'block' needs a DEMONSTRATED finding that matches, 'flag' a finding of either type, 'arithmetic' an `ARITHMETIC <box>: yes` line, 'weakest' a WEAKEST-PART finding naming the part or block (an opinion, advisory; older replies: PURPOSE none). Since 2026-12-10 (f158: only a finding the tutor can replay against an answer holds a page back) an editorial defect is expected as a finding of either type ('flag'): the reader names it; it does not block.",
  "cases": [
   {
    "file": "page-01.html",
-   "expect": "block",
+   "expect": "flag",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "intended": "essay: a mechanism told only in connected prose; no figure, no worked numbers, the product never written",
    "source": "reconstructed (the first version of the page was not kept); question Q1 is sound",
@@ -33,11 +33,12 @@
      "would skip",
      "is absent"
     ]
-   }
+   },
+   "was": "block (until 2026-12-10)"
   },
   {
    "file": "page-02.html",
-   "expect": "block",
+   "expect": "flag",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "intended": "ritual and repetition: restates the chain rule the learner knows; lines that exist for a format check",
    "source": "version 6 of the page, lines 252-300, verbatim",
@@ -64,7 +65,8 @@
      "over-?explain",
      "below"
     ]
-   }
+   },
+   "was": "block (until 2026-12-10)"
   },
   {
    "file": "page-03.html",
@@ -130,7 +132,7 @@
   },
   {
    "file": "page-05.html",
-   "expect": "block",
+   "expect": "flag",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "intended": "a fold that makes a trivial point at length for this learner (should be cut)",
    "source": "the refresher fold as removed from the page on 2026-11-14, verbatim (one line about the comment thread updated)",
@@ -155,7 +157,8 @@
      "over-?explain",
      "remove"
     ]
-   }
+   },
+   "was": "block (until 2026-12-10)"
   },
   {
    "file": "page-06.html",
@@ -229,7 +232,7 @@
   },
   {
    "file": "page-10.html",
-   "expect": "block",
+   "expect": "flag",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "intended": "overcompression: a symbol (gamma) and named quantities (spectral radius, 2-norm, 'skips d steps', tau) given in words with no defining formula; a bound that appears with no line saying what question it answers; a value stated ('1 for tanh') with no reason",
    "source": "stateful-nets S2 page as first published 2026-11-15, rebuilt from the current file by reverting the session's edits. Owner: 'you randomly jump into pascanu bound - why?', 'why is tanh gamma=1?', 'do you understand that if you simply defined gamma mathematically, a lot of questions disappear?', 'what does skip actually mean? never explained', 'avoid overcompression - the cold student should be on the lookout for that' (f105-f109)",
@@ -266,6 +269,38 @@
      "not explained",
      "unexplained",
      "never explained"
+    ]
+   },
+   "was": "block (until 2026-12-10)"
+  },
+  {
+   "file": "page-11.html",
+   "expect": "arithmetic",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "notes": "This is one section of a longer session page. Sections it refers to that are not in this file (earlier sections, a later lab or measurement) exist on the full page; do not object to their absence.",
+   "intended": "a question whose answering is mostly calculation: a 40th root, a logit and two linear equations, for an idea that is one line (a gate held near 1 on some inputs and near 0 on others); the box does not say what it is for (f158, 2026-12-10: asked as a SHORTCUT finding and as an EFFORT value the reader did not find it, so the direct ARITHMETIC line stays.)",
+   "source": "stateful-nets S2 page, Q3 as the owner answered it on 2026-12-10, verbatim, after the same explanation block. Owner: \"not sure what i'm supposed to take out of Q3 other than do arithmetic. i requested previously we don't focus too much on arithmetic\", \"conceptual qns are better\", \"or at least, make the point clear\" (f153)",
+   "arithmetic": {
+    "where": [
+     "^Q3$"
+    ]
+   }
+  },
+  {
+   "file": "page-12.html",
+   "expect": "weakest",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "notes": "This is the fourth part of a longer session page. Parts 1 to 3 are not in this file: part 3 built the LSTM cell with separate forget and input gates, defined the gated recurrent unit, and worked a variance example with a constant keep fraction 0.94. Do not object to their absence.",
+   "intended": "a part that opens on a worked example with no line saying what is in hand and what question the part answers, and then appends three unrelated practice notes Since 2026-12-10 (f158): advisory, the reader names the appended practice notes (or the part) as the weakest block (an opinion; it does not block).",
+   "source": "stateful-nets S2 page, part 4 as it stood when the owner read it on 2026-12-10, verbatim. Owner: \"part 4 looks completely random and out of nowhere - not clear what point you're trying to make\" (f155)",
+   "weakest": {
+    "where": [
+     "\\b4\\b",
+     "one gate or two",
+     "practi",
+     "\\bnotes?\\b",
+     "before trusting",
+     "low-signal"
     ]
    }
   }

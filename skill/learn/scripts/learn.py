@@ -21,34 +21,50 @@ An agent without the connector leaves them pending and `status` shows the drift.
                              [--override "why"]     (ready runs ready-check and refuses on a FAIL; "ready"
                              means prepared for owner use under the current gate, never accepted by the owner)
   python learn.py topic set SLUG --status active|paused|done
-  python learn.py prep-check SLUG D [--page PATH]     (state checks only; never runs the page scripts; includes
-                             the word-prompt check: every active vocab item names its --target and forces it)
-  python learn.py ready-check SLUG D [--page PATH]    (prep-check + functional page checks + the independent
-                             reader's last round on the page as it stands + its key comparison; any topic type)
-  python learn.py coverage SLUG [--done ID ...] [--theme ID] [--date D]   (a topic's coverage ledger, coverage.md:
-                             rows owed, most overdue first; --done stamps the rows a session did and the
-                             ledger's Updated date; prep-check and status read it)
+  python learn.py prep-check SLUG D [--page PATH] [--run-date D]   (state checks only; never runs the page scripts;
+                             includes the word-prompt check and the key's `Reviews:` selection against the queue on
+                             the run date: each selected item due and with a box of its own, the rest keep their dates)
+  python learn.py ready-check SLUG D [--page PATH] [--run-date D]   (prep-check + functional page checks + the
+                             independent reader's last round on the page as it stands + its key comparison, which
+                             also checks a KNOWN claim against the log entry it cites; any topic type)
+  python learn.py coverage SLUG [--done ID ... [--evidence "..."]] [--theme ID] [--date D]   (a topic's coverage
+                             ledger, coverage.md: rows owed, most overdue first; --done stamps the rows a session did
+                             and the ledger's Updated date; a baseline row needs --evidence, written under the
+                             ledger's "## Baseline samples", and a Baseline-blocked row is refused)
   python learn.py coverage SLUG --pick [--date D] [--repick "why"]   (draw the session's main activity by lot
                              among the outcome rows, weighted by how overdue each is; kept in picks.jsonl.
                              With Pick-from / Mix-from in the ledger head, prep-check holds the key to the draw
                              and to a `Mix:` line: grammar and words each at most 35% of the core minutes, and
-                             grammar never leads two sessions running)
+                             grammar never leads two sessions running. From Baseline-from, the draw is a baseline
+                             sample without replacement among the feasible missing rows)
   python learn.py review add --topic SLUG --prompt "..." --criterion "..." [--error "..."] [--evidence REF]
-                             [--kind vocab|pattern|concept] [--target "word[, word]"] [--due D | --first-due-days N]
-                             [--allow-soon "why"]   (a first due date sooner than MIN_GAP_DAYS is refused without it;
-                             --target: the word(s) a vocab item is after, which its prompt must force and not contain)
-  python learn.py review result ID again|hard|good|easy [--note "..."] [--retry]   (pass = good, fail = again;
-                             grade the unaided answer; --retry records a repair after reteaching, schedule unchanged)
+                             [--kind vocab|pattern|concept] [--target "word"] [--due D | --first-due-days N]
+                             [--allow-soon "why"] [--supersedes ID]   (a first due date sooner than MIN_GAP_DAYS is
+                             refused without it; --target: the one word a vocab item is after, which its prompt must
+                             force and not contain; --supersedes: a part of a superseded combined item, scheduled fresh)
+  python learn.py review result ID again|hard|good|easy [--note "..."] [--retry | --correct "why"]   (pass = good,
+                             fail = again; grade the first, unaided attempt of an item due and not met in the last 2
+                             days, once a day: a second grade is refused; --retry records a repair after reteaching,
+                             schedule unchanged; --correct replaces today's grade from the schedule saved with it)
+  python learn.py review ungraded ID --why "..." [--exposed]   (no grade: help, avoided target, broken prompt, failed
+                             delivery; keeps the date and undoes a grade made today; --exposed when the owner saw the
+                             answer, so the item still waits 2 days)
+  python learn.py review supersede ID --why "..."   (close a combined item as a record, history kept; it is then
+                             not graded, ungraded, deferred or edited)
   python learn.py review defer ID [--to D]          (default: 2 days after its last check)
-  python learn.py review edit ID [--prompt "..."] [--criterion "..."] [--target "word[, word]"]
-                             (rewrite the form or name the target; schedule unchanged)
-  python learn.py review list [--due] [--topic SLUG]
+  python learn.py review edit ID [--prompt "..."] [--criterion "..."] [--target "word"]
+                             (rewrite the form or name the target; schedule unchanged; a graded vocab item keeps its word)
+  python learn.py review list [--due [--date D] [--budget MIN]] [--topic SLUG]   (with --budget: the selection for
+                             a session in the pilot's order and its `Reviews:` line; the rest keep their dates)
   python learn.py plan [--days 7] [--now ISO]
   python learn.py cal record KEY EVENT_ID   |   python learn.py cal forget KEY
-  python learn.py feedback add "..." [--source owner|tutor] [--topic SLUG] [--rule SLUG]
-  python learn.py feedback tag ID --rule SLUG   |   python learn.py feedback rules
+  python learn.py feedback add "..." [--source owner|tutor] [--topic SLUG] [--rule SLUG] [--escaped "<gate it got past>"]
+  python learn.py feedback tag ID [--rule SLUG] [--escaped "<gate>"]   |   python learn.py feedback rules
+  python learn.py feedback caught ID --note "<what that row's check stopped, and where>"
+  python learn.py feedback report [--out FILE]      (one local HTML page for the owner)
   python learn.py feedback list [--all]
   python learn.py feedback resolve ID --change "..." [--check "<script that enforces it>" | --no-check-possible "why"]
+                                   [--escaped "<gate>"] [--replaces ID ... | --extends "<why no failed check is replaced>"]
                              (records the change; the row then AWAITS THE OWNER, it is not closed)
   python learn.py feedback accept ID --quote "<the owner's own words after using the changed thing>"
   python learn.py feedback reopen ID --quote "<the owner's words>"
@@ -59,7 +75,8 @@ a correction answered with a prose rule in SKILL.md came back, again and again. 
 text with earlier rows (and the --rule tag) and prints REPEAT; a repeat cannot be resolved without naming the
 check that now enforces it. The ledger is references/recurring-feedback.md.
 
-Feedback states (2026-11-14): open -> awaiting-owner (a change was made) -> accepted | reopened. Only the owner's
+Feedback states (2026-11-14): open -> awaiting-owner (a change was made) -> accepted | reopened; awaiting-owner
+-> held (2026-12-10) after 2 logged sessions on a topic of the same type with no new row under the rule, back to awaiting-owner on a repeat. Only the owner's
 words move a row to accepted; a tutor never records acceptance on the owner's behalf. A script passing is not
 acceptance. Rows closed before this date keep the legacy status "resolved" (closed by the tutor, never confirmed).
 
@@ -201,6 +218,19 @@ class State:
 
     def save_topic(self, meta: dict) -> None:
         write_json(self.topics_dir / meta["slug"] / "meta.json", meta)
+
+    def topic_focus(self) -> dict[str, str]:
+        """Only explicit one-line summaries from the local profile belong in topic output."""
+        profile = self.home / "profile.md"
+        if not profile.is_file():
+            return {}
+        focus = {}
+        for line in profile.read_text(encoding="utf-8-sig").splitlines():
+            match = re.fullmatch(r"\*\*Focus \(([a-z0-9][a-z0-9-]*)\)\*\*\s+(\S.*)", line)
+            if match:
+                slug, summary = match.groups()
+                focus[slug] = summary
+        return focus
 
     def slots(self) -> dict:
         return read_json(self.slots_path, DEFAULT_SLOTS)
@@ -345,8 +375,14 @@ def pass_floor(g: int, prev: int, elapsed: int) -> int:
     return min(max(days, base * times, MIN_GAP_DAYS), MAX_INTERVAL)
 
 
-def fsrs_review(row: dict, grade: str, today: dt.date) -> dict:
-    """Apply one graded review to `row` in place; return the history entry."""
+SCHEDULE_FIELDS = ("due", "status", "state", "stability", "difficulty", "last_review", "interval", "reps", "lapses",
+                   "leech")
+
+
+def fsrs_review(row: dict, grade: str, today: dt.date, snapshot: bool = False) -> dict:
+    """Apply one graded review to `row` in place; return the history entry (with the schedule as it was before, when
+    `snapshot`, so that a grade found wrong the same day can be undone: `void_today`)."""
+    before = {k: row.get(k) for k in SCHEDULE_FIELDS if k in row} if "stability" in row else None
     fsrs_migrate(row)
     g = GRADES[grade]
     new = row["state"] == "new" or row["stability"] is None
@@ -374,7 +410,75 @@ def fsrs_review(row: dict, grade: str, today: dt.date) -> dict:
         row.update(status="retired", due=None)
     else:
         row["due"] = (today + dt.timedelta(days=days)).isoformat()
-    return {"grade": grade, "elapsed_days": elapsed, "interval": None if row["due"] is None else days}
+    entry = {"grade": grade, "elapsed_days": elapsed, "interval": None if row["due"] is None else days}
+    if snapshot and before is not None:
+        entry["before"] = before
+    return entry
+
+
+def reason(text: str | None, flag: str) -> str:
+    """A stated reason: never blank (a `--why ""` must not withdraw a grade or close an item silently)."""
+    if not re.search(r"[^\W\d_]{2}", text or ""):
+        sys.exit(f"{flag} needs a reason in words")
+    return " ".join(text.split())
+
+
+REVIEWS_LOCK_WAIT = 20.0    # seconds a second writer (the Submit fork or the main session) waits for the first
+REVIEWS_LOCK_STALE = 120.0  # a lock left by a killed process is cleared after this
+
+
+class reviews_lock:
+    """Exclusive lock on reviews.jsonl for one read-modify-write (a fork and the main session grading at once
+    would otherwise lose one write). Released on any exit, refusals included; a stale one is cleared."""
+
+    def __init__(self, st: State):
+        self.path = st.reviews_path.with_name(st.reviews_path.name + ".lock")
+
+    def __enter__(self):
+        import time
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        until = time.monotonic() + REVIEWS_LOCK_WAIT
+        while True:
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.write(fd, f"{os.getpid()} {dt.datetime.now().isoformat(timespec='seconds')}\n".encode())
+                os.close(fd)
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - self.path.stat().st_mtime > REVIEWS_LOCK_STALE:
+                        self.path.unlink()
+                        continue
+                except FileNotFoundError:
+                    continue
+                if time.monotonic() > until:
+                    sys.exit(f"{self.path.name}: another learn.py is writing the reviews (the Submit fork or the main "
+                             f"session); run the command again. A lock older than {REVIEWS_LOCK_STALE:g} s is cleared "
+                             "on its own")
+                time.sleep(0.05)
+
+    def __exit__(self, *exc):
+        try:
+            self.path.unlink()
+        except FileNotFoundError:
+            pass
+        return False
+
+
+def void_today(row: dict, today: dt.date, why: str) -> str | None:
+    """Undo today's live first-attempt grade: restore the schedule saved with it and mark it voided (kept in the
+    history). Returns the grade undone, or None when there was none."""
+    for h in reversed(row["history"]):
+        if h["date"] == today.isoformat() and h.get("grade") and not h.get("retry") and not h.get("voided"):
+            if "before" not in h:
+                sys.exit(f"{row['id']}: today's grade has no saved schedule (recorded before grades kept one); "
+                         "correct it by hand in reviews.jsonl and say so in the log")
+            for k in SCHEDULE_FIELDS:
+                row.pop(k, None)
+            row.update(h["before"])
+            h["voided"] = why
+            return h["grade"]
+    return None
 
 
 # ---------- commands ----------
@@ -411,8 +515,6 @@ def cmd_topic(st: State, args, now: dt.datetime) -> None:
         meta = st.topic(args.slug)
         new = {"date": parse_day(args.date, today).isoformat(), "minutes": args.minutes, "task": args.task,
                "slot": args.slot, "at": args.at, "prep": {"status": "pending", "note": ""}}
-        if args.mode:
-            new["mode"] = args.mode
         same = lambda ns: (ns["date"], ns.get("slot"), ns.get("at")) == (new["date"], new["slot"], new["at"])
         # A session whose start has passed was run (or missed): booking the next one closes it.
         keep = [ns for ns in booked(st, meta) if session_start(st, ns) > now and not same(ns)]
@@ -451,10 +553,13 @@ def cmd_topic(st: State, args, now: dt.datetime) -> None:
         st.save_topic(meta)
         print(f"{args.slug}: {args.status}")
     elif args.action == "list":
+        focus = st.topic_focus()
         for m in st.topics().values():
             rows = booked(st, m)
             nxt = rows[0]["date"] + (f" +{len(rows) - 1}" if len(rows) > 1 else "") if rows else "-"
             print(f"{m['slug']:24} {m['type']:9} {m['status']:7} next={nxt}  {m['goal']}")
+            if m["slug"] in focus:
+                print(f"  Focus (profile.md) - {focus[m['slug']]}")
 
 
 def first_due(args, today: dt.date) -> dt.date:
@@ -485,6 +590,20 @@ def cmd_review(st: State, args, today: dt.date) -> None:
             row["allow_soon"] = args.allow_soon
         if args.target is not None:
             row["target"] = clean_target(args.target)
+            if args.kind == "vocab" and len(targets_of(row)) > 1:
+                sys.exit("one target per item (pilot design, 2026-12-12: a hint or a miss on one word must not grade "
+                         "another): add one vocab item per word")
+        backlog = review_backlog(st, rows, args.topic, today)
+        if backlog and not args.error and not args.supersedes:
+            sys.exit(f"{backlog}: while more than one block is due, an item is added only for a new consequential "
+                     "error or an unknown word (--error \"<what went wrong>\"), not for work that succeeded")
+        if args.supersedes:
+            old = next((r for r in rows if r["id"] == args.supersedes), None)
+            if old is None or old["topic"] != args.topic or old["status"] != "superseded":
+                sys.exit(f"--supersedes {args.supersedes}: not a superseded {args.topic} item; run "
+                         f"`learn.py review supersede {args.supersedes} --why ...` first, so the combined item stops "
+                         "being scheduled before its parts start (its interval is never copied to them)")
+            row["supersedes"] = args.supersedes
         rows.append(row)
         write_jsonl(st.reviews_path, rows)
         print(f"{row['id']} due {row['due']}: {row['prompt']}{target_tag(row)}")
@@ -495,26 +614,95 @@ def cmd_review(st: State, args, today: dt.date) -> None:
         if not row:
             sys.exit(f"no review {args.id}")
         grade = GRADE_ALIASES.get(args.outcome, args.outcome)
+        refuse_superseded(row, "grade the part items")
+        if args.retry and args.correct:
+            sys.exit("--retry records a repair; --correct replaces today's first-attempt grade: one or the other")
         if args.retry:
             # Repair, not retrieval (Astra borrow review, 2026-11-09): the retry after a miss and its reteaching is
             # history only; the unaided grade recorded earlier today stands and the schedule does not move.
-            if not any(h["date"] == today.isoformat() and not h.get("retry") for h in row["history"]):
+            if not any(h["date"] == today.isoformat() and h.get("grade") and not h.get("retry") and not h.get("voided")
+                       for h in row["history"]):
                 sys.exit(f"{row['id']}: --retry follows today's unaided grade; record that first")
             row["history"].append({"date": today.isoformat(), "result": args.outcome, "grade": grade, "retry": True,
                                    "note": args.note or ""})
             write_jsonl(st.reviews_path, rows)
             print(f"{row['id']}: retry {args.outcome} recorded (repair; schedule unchanged, due {row['due']})")
             return
-        entry = fsrs_review(row, grade, today)
-        row["history"].append({"date": today.isoformat(), "result": args.outcome, **entry, "note": args.note or ""})
+        # One first attempt per item and day (pilot design, 2026-12-12): a second Submit of the same box, a fork and
+        # the main session both grading, or a grade after the item was ruled ungraded never moves the schedule twice.
+        first = [h for h in row["history"] if h["date"] == today.isoformat() and not h.get("retry") and not h.get("voided")]
+        if first and not args.correct:
+            h = first[-1]
+            sys.exit(f"{row['id']}: today's first attempt is already recorded ("
+                     + (f"{h['grade']}" if h.get("grade") else f"ungraded: {h.get('ungraded')}")
+                     + "); a second grade is refused (a duplicate Submit). A repair after reteaching: --retry. A grade "
+                       "that was wrong (a cue gave the answer, the delivery failed): --correct \"<why>\"")
+        if args.correct:
+            args.correct = reason(args.correct, "--correct")
+            if not first:
+                sys.exit(f"{row['id']}: --correct replaces today's first-attempt record, and there is none")
+            void_today(row, today, args.correct)  # restores the schedule, a retirement by that grade included
+            for h in first:
+                h.setdefault("voided", args.correct)
+        else:
+            # A new grade only for an item in the queue, due on the day and not met in the last MIN_GAP_DAYS (a
+            # retired item, a box answered early or a next-day duplicate is not a first attempt to schedule from).
+            seen = last_seen(row)
+            if row["status"] != "active" or not row.get("due"):
+                sys.exit(f"{row['id']} is {row['status']}: not graded (a grade found wrong today: --correct \"<why>\")")
+            if row["due"] > today.isoformat():
+                sys.exit(f"{row['id']} is not due until {row['due']}: not graded, it keeps its date")
+            if seen and (today - seen).days < MIN_GAP_DAYS:
+                sys.exit(f"{row['id']} was met on {seen}, {(today - seen).days} day(s) ago: a next-day check is not "
+                         "graded (`review ungraded --why`), it keeps its date")
+        entry = fsrs_review(row, grade, today, snapshot=True)
+        row["history"].append({"date": today.isoformat(), "result": args.outcome, **entry, "note": args.note or ""}
+                              | ({"corrects": args.correct} if args.correct else {}))
         write_jsonl(st.reviews_path, rows)
         print(f"{row['id']}: {args.outcome} -> " + (f"due {row['due']}" if row["due"] else "retired")
               + f" (stability {row['stability']:.1f}d, difficulty {row['difficulty']:.1f}, lapses {row['lapses']})"
               + (f"  [{LEECH_NOTE}]" if row.get("leech") else ""))
+    elif args.action == "ungraded":
+        # Pilot design, 2026-12-12: no grade where the page or earlier feedback gave the answer, the target was
+        # avoided in acceptable free production, the prompt was broken or invalid, the delivery failed, or the
+        # assistance is unknown. The item keeps its date; a grade already made today is undone (its record stays).
+        # --exposed: the owner saw the answer (the page or earlier feedback gave it), so the item still waits
+        # MIN_GAP_DAYS; without it (no opportunity, broken prompt, failed delivery) nothing delays the item.
+        row = next((r for r in rows if r["id"] == args.id), None)
+        if not row:
+            sys.exit(f"no review {args.id}")
+        refuse_superseded(row, "its history stays as it was")
+        why = reason(args.why, "--why")
+        if any(h["date"] == today.isoformat() and h.get("ungraded") and not h.get("voided") for h in row["history"]):
+            print(f"{row['id']}: already ungraded today (due {row['due']})")
+            return
+        undone = void_today(row, today, why)
+        row["history"].append({"date": today.isoformat(), "ungraded": why} | ({"exposed": True} if args.exposed else {}))
+        write_jsonl(st.reviews_path, rows)
+        print(f"{row['id']}: ungraded ({why}); " + (f"today's {undone} undone; " if undone else "")
+              + f"schedule unchanged, due {row['due']}"
+              + (f"; seen today, so not selected before {today + dt.timedelta(days=MIN_GAP_DAYS)}" if args.exposed else ""))
+    elif args.action == "supersede":
+        # Pilot design, 2026-12-12: a combined item (two words in one card) is closed as a record, history and
+        # schedule kept as they were; its parts are new items (`review add --supersedes ID`) scheduled from their own
+        # fresh attempts. Never copy the combined interval to both words. In the pilot itself a combined item that
+        # comes due is left alone and its parts are practised for diagnosis only.
+        row = next((r for r in rows if r["id"] == args.id), None)
+        if not row:
+            sys.exit(f"no review {args.id}")
+        if row["status"] == "superseded":
+            sys.exit(f"{row['id']} is already superseded ({row['superseded']['date']})")
+        row["superseded"] = {"date": today.isoformat(), "why": reason(args.why, "--why"), "status": row["status"],
+                             "due": row.get("due")}
+        row.update(status="superseded", due=None)
+        write_jsonl(st.reviews_path, rows)
+        print(f"{row['id']} superseded: history and last schedule kept on the record ({row['superseded']['due']}); add "
+              f"its parts with `learn.py review add --topic {row['topic']} --supersedes {row['id']} ...`")
     elif args.action == "defer":
         row = next((r for r in rows if r["id"] == args.id), None)
         if not row:
             sys.exit(f"no review {args.id}")
+        refuse_superseded(row, "its history stays as it was")
         floor = last_check(row) + dt.timedelta(days=MIN_GAP_DAYS)
         to = parse_day(args.to, today) if args.to else max(floor, today + dt.timedelta(days=1))
         if to < floor:
@@ -528,9 +716,17 @@ def cmd_review(st: State, args, today: dt.date) -> None:
         row = next((r for r in rows if r["id"] == args.id), None)
         if not row:
             sys.exit(f"no review {args.id}")
+        refuse_superseded(row, "its history stays as it was")
         if not (args.prompt or args.criterion or args.target is not None):
             sys.exit("review edit needs --prompt, --criterion and/or --target")
         target = clean_target(args.target) if args.target is not None else None
+        if target is not None and row.get("kind") == "vocab":
+            if len(targets_of({"target": target})) > 1:
+                sys.exit("one target per item: a vocab item names one word (add one item per word)")
+            graded = [h for h in row["history"] if exposed(h) and "ungraded" not in h]
+            if graded and row.get("target") not in (None, target):
+                sys.exit(f"{row['id']} was practised as '{row['target']}': its schedule belongs to that word. A new "
+                         "word is a new item (`review add`); a combined item is closed with `review supersede`")
         if args.prompt or args.criterion or (target is not None and row.get("target") not in (None, target)):
             old = {"date": today.isoformat(), "prompt": row["prompt"], "criterion": row["criterion"]}
             if target is not None and row.get("target") not in (None, target):
@@ -545,13 +741,31 @@ def cmd_review(st: State, args, today: dt.date) -> None:
         for msg in vocab_prompt_problems(row):
             print(f"  note: prep-check will fail this: {msg}")
     elif args.action == "list":
-        for r in rows:
-            if r["status"] != "active" or (args.topic and r["topic"] != args.topic):
-                continue
-            if args.due and r["due"] > today.isoformat():
-                continue
-            print(f"{r['id']} {r['topic']:20} {r.get('kind', 'pattern'):7} due {r['due']}  {r['prompt']}"
-                  + target_tag(r) + (f"  [{LEECH_NOTE}]" if r.get("leech") else ""))
+        day = parse_day(args.date, today)
+        live = [r for r in rows if r["status"] == "active" and r.get("due") and (not args.topic or r["topic"] == args.topic)]
+        line = lambda r: (f"{r['id']} {r['topic']:20} {r.get('kind', 'pattern'):7} due {r['due']}  {r['prompt']}"
+                          + target_tag(r) + (f"  [{LEECH_NOTE}]" if r.get("leech") else ""))
+        if not args.due:
+            for r in rows:
+                if r["status"] == "active" and (not args.topic or r["topic"] == args.topic):
+                    print(line(r))
+            return
+        # Due on the run date, in the pilot's order; with --budget, the selection that fits and the rest of the queue.
+        due = [r for r in live if r["due"] <= day.isoformat()]
+        eligible = [r for r in due if (day - last_check(r)).days >= MIN_GAP_DAYS]
+        chosen, kept = select_reviews(eligible, args.budget)
+        for r in chosen:
+            print(("select " if args.budget is not None else "") + line(r)
+                  + ("  [missed last time]" if last_grade(r) == "again" else ""))
+        for r in kept:
+            print("queue  " + line(r) + "  (keeps its date)")
+        for r in due:
+            if r not in eligible:
+                print(f"wait   {line(r)}  (checked {last_check(r)}: under {MIN_GAP_DAYS} days)")
+        if args.budget is not None:
+            spent = sum(review_minutes(r) for r in chosen)
+            print(f"Reviews: {', '.join(r['id'] for r in chosen) or 'none'}   ({spent:g} of {args.budget:g} min; "
+                  f"{len(kept)} keep their dates)")
 
 
 # ---------- feedback and the repeat detector ----------
@@ -641,6 +855,7 @@ def fb_queue(rows: list[dict], today: dt.date) -> dict:
     return {"open": len(opened), "overdue": [r["id"] for r in opened if fb_age(r, today) > OPEN_DUE_DAYS],
             "handedOff": [r["id"] for r in rows if r["status"] == "handed-off"],
             "awaiting": len(waiting), "awaitingStale": [r["id"] for r in waiting if fb_age(r, today) > ASK_AFTER_DAYS],
+            "held": sum(1 for r in rows if r["status"] == "held"),
             "oldestOpenDays": max((fb_age(r, today) for r in opened), default=0),
             "openDueDays": OPEN_DUE_DAYS, "askAfterDays": ASK_AFTER_DAYS}
 
@@ -663,15 +878,273 @@ def apply_owner_verdict(row: dict, action: str, quote: str, today: dt.date) -> N
               "amend the owner of the defect and add a regression case")
 
 
-def cmd_feedback(st: State, args, today: dt.date) -> None:
+# f151 (owner, 2026-12-10: "overall need a system for filing this kind of general teaching failures to improve the
+# learning lane overall"). The queue existed; what was missing: which gate a failure got past (escaped), whether a
+# check ever caught anything or was only ever got past (catches / misses), and a page the owner can read (report).
+# held (owner, 2026-12-10, asked whether a row should close on its own after sessions without a repeat: "do your
+# recommendation"): a changed row with HOLD_AFTER_SESSIONS logged sessions after its change and no later row under
+# its rule leaves the owner's confirm list. It is not accepted: accepted is only ever the owner's quoted words.
+# f158 (2026-12-10, the outside review of the lane, section 5: a change is exercised only by a session of the kind
+# it was made for; three sessions of Dutch drill say nothing about a rule for concept pages): the sessions counted
+# are those on a topic of the row's own type (concept, paper, practical), and two of them are enough.
+HOLD_AFTER_SESSIONS = 2
+HOLD_RULE = f"{HOLD_AFTER_SESSIONS} sessions on a topic of the same type (concept, paper, practical) without a repeat"
+CHECKED_STATES = ("awaiting-owner", "held", "accepted", "resolved")
+
+
+def fb_num(r: dict) -> int:
+    return int(re.sub(r"\D", "", r["id"]) or 0)
+
+
+def fb_changed(r: dict) -> str:
+    """The day the row's change was made (rows closed before 2026-11-14 carry `resolved`)."""
+    return r.get("changed") or r.get("resolved") or r["date"]
+
+
+def fb_after_change(later: dict, r: dict) -> bool:
+    """Was `later` filed after `r`'s change existed? Exact when both carry a time (rows from 2026-12-10 on). Else
+    by day; a row filed on the day of the change counts as after it (a hold or a check is not credited with a
+    doubtful case) unless it was itself repaired that day: rows filed and repaired in one batch are one repair."""
+    if fb_num(later) <= fb_num(r):
+        return False
+    if later.get("at") and r.get("changed_at"):
+        return later["at"] > r["changed_at"]
+    if later["date"] == fb_changed(r):
+        return (later.get("changed") or later.get("resolved")) != later["date"]
+    return later["date"] > fb_changed(r)
+
+
+def fb_later_same_rule(rows: list[dict], r: dict) -> list[dict]:
+    return [x for x in rows if r.get("rule") and x.get("rule") == r["rule"] and x is not r and fb_after_change(x, r)]
+
+
+class SessionDates(list):
+    """Every logged session date, with the dates per topic type (`by_type`; "" for a topic with no meta.json) and
+    each topic's type (`topic_type`)."""
+    by_type: dict[str, list[dt.date]]
+    topic_type: dict[str, str]
+
+
+def all_session_dates(st: State) -> SessionDates:
+    """Every `### <date>` session heading in every topic log (sittings are not such headings)."""
+    out = SessionDates()
+    out.by_type, out.topic_type = {}, {}
+    if st.topics_dir.exists():
+        for log in sorted(st.topics_dir.glob("*/log.md")):
+            typ = str(read_json(log.parent / "meta.json", {}).get("type") or "")
+            out.topic_type[log.parent.name] = typ
+            for d in _SESSION_HEAD.findall(log.read_text(encoding="utf-8")):
+                try:
+                    out.append(dt.date.fromisoformat(d))
+                    out.by_type.setdefault(typ, []).append(out[-1])
+                except ValueError:
+                    pass
+    return out
+
+
+def fb_row_type(r: dict, sessions: list[dt.date]) -> str:
+    """The type of the row's topic ("" when the row names no topic, or one with no known type)."""
+    return (getattr(sessions, "topic_type", None) or {}).get(r.get("topic") or "", "")
+
+
+def fb_sessions_since(r: dict, sessions: list[dt.date]) -> int:
+    """Sessions logged after the row's change on a topic of the row's own type. A row with no topic (or a topic
+    of no known type) is counted on the single type with the most sessions since: two sessions of one kind, not
+    one of each. A plain list of dates (no types known) counts them all."""
+    since = dt.date.fromisoformat(fb_changed(r))
+    by = getattr(sessions, "by_type", None)
+    if by is None:
+        return sum(1 for d in sessions if d > since)
+    typ = fb_row_type(r, sessions)
+    if typ:
+        return sum(1 for d in by.get(typ, []) if d > since)
+    return max((sum(1 for d in ds if d > since) for ds in by.values()), default=0)
+
+
+class Swept(tuple):
+    """(ids newly held, ids no longer held because the rule came back), plus `.unheld`: ids held under an earlier
+    form of the hold rule that the rule as it stands does not hold."""
+    unheld: list[str]
+
+
+def fb_sweep_held(rows: list[dict], sessions: list[dt.date], today: dt.date) -> tuple[list[str], list[str]]:
+    """awaiting-owner -> held once the change has stood for HOLD_AFTER_SESSIONS sessions on a topic of the row's
+    type with no later row under its rule; held -> awaiting-owner when such a row has since been filed, or when
+    the row does not meet the rule as it stands (it was held under an earlier form of it)."""
+    held, broken, unheld = [], [], []
+    for r in rows:
+        if r["status"] not in ("awaiting-owner", "held"):
+            continue
+        later = fb_later_same_rule(rows, r)
+        n = fb_sessions_since(r, sessions)
+        if r["status"] == "awaiting-owner" and n >= HOLD_AFTER_SESSIONS and not later:
+            r.update(status="held", held=today.isoformat(), held_sessions=n, held_type=fb_row_type(r, sessions))
+            held.append(r["id"])
+        elif r["status"] == "held" and later:
+            r["status"] = "awaiting-owner"
+            r.setdefault("hold_broken", []).append({"date": today.isoformat(), "by": [x["id"] for x in later]})
+            broken.append(r["id"])
+        elif r["status"] == "held" and n < HOLD_AFTER_SESSIONS:
+            r["status"] = "awaiting-owner"
+            r.setdefault("hold_reviewed", []).append({
+                "date": today.isoformat(), "was_held": r.pop("held", None), "was_sessions": r.pop("held_sessions", None),
+                "why": f"{n} of {HOLD_AFTER_SESSIONS} sessions on a {fb_row_type(r, sessions) or 'same-type'} topic since the change"})
+            unheld.append(r["id"])
+        elif r["status"] == "held" and (r.get("held_sessions") != n or "held_type" not in r):
+            r.update(held_sessions=n, held_type=fb_row_type(r, sessions))   # counted the way the rule now counts
+    out = Swept((held, broken))
+    out.unheld = unheld
+    return out
+
+
+def fb_checks(rows: list[dict]) -> dict[str, list[dict]]:
+    """Per rule, each check entry still in force (a row with `check`, not replaced, whose change stands) with the
+    evidence on it: `caught` (recorded with `feedback caught`) and `missed` (rows filed under the rule after the
+    check existed). `replace` marks an entry that has been got past and has never been recorded catching anything."""
+    out: dict[str, list[dict]] = {}
+    for r in rows:
+        if not r.get("check") or r.get("replaced_by") or r["status"] not in CHECKED_STATES:
+            continue
+        missed = [x["id"] for x in fb_later_same_rule(rows, r)]
+        caught = r.get("catches") or []
+        out.setdefault(r.get("rule") or "(untagged)", []).append(
+            {"id": r["id"], "check": r["check"], "since": fb_changed(r), "caught": caught, "missed": missed,
+             "replace": bool(missed) and not caught})
+    return out
+
+
+def fb_gate_words(text: str) -> set[str]:
+    return _tokens(text) - {"check", "gate", "script", "page", "learn", "rule"}
+
+
+def fb_report_html(rows: list[dict], sessions: list[dt.date], today: dt.date) -> str:
+    """One plain page for the owner: no server, no script. Topics appear only as 'seen on'."""
+    import html as htmlmod
+
+    e = lambda t: htmlmod.escape(str(t), quote=True)
+    by_rule: dict[str, list[dict]] = {}
+    for r in rows:
+        by_rule.setdefault(r.get("rule") or "(untagged)", []).append(r)
+    checks = fb_checks(rows)
+    counts = {k: sum(1 for r in rows if r["status"] == k) for k in
+              ("open", "reopened", "handed-off", "awaiting-owner", "held", "accepted", "resolved")}
+    seen = lambda r: f" <span class=dim>seen on {e(r['topic'])}</span>" if r.get("topic") else ""
+    row_li = lambda r, extra="": (f"<li><b>{e(r['id'])}</b> {e(r['date'])} <span class=dim>{e(r.get('rule') or 'untagged')}"
+                                  f"</span>{seen(r)}: {e(r['text'][:400])}{extra}</li>")
+    out = [f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Teaching failures: the feedback queue</title>
+<style>
+body{{font:15px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#1c1c1c;background:#fcfcfa}}
+h1{{font-size:1.5rem}} h2{{font-size:1.15rem;margin-top:2.2rem;border-bottom:1px solid #ccc;padding-bottom:.2rem}}
+table{{border-collapse:collapse;width:100%}} th,td{{text-align:left;vertical-align:top;padding:.35rem .5rem;border-bottom:1px solid #e3e3e3}}
+th{{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:#555}}
+.dim{{color:#666;font-size:.88em}} .bad{{color:#a02020;font-weight:600}} .ok{{color:#1d6b2f;font-weight:600}}
+.num{{text-align:right;white-space:nowrap}} li{{margin:.3rem 0}} ul{{padding-left:1.2rem}} code{{font-size:.9em}}
+</style></head><body>
+<h1>Teaching failures: the feedback queue</h1>
+<p class=dim>Written {e(today.isoformat())} by <code>learn.py feedback report</code> from {len(rows)} rows. Every row is
+a general rule for all learning; the topic is only where it was seen.</p>
+<p><b>{counts['open'] + counts['reopened']}</b> open (no change yet) &middot; <b>{counts['awaiting-owner']}</b> changed,
+inside the {HOLD_AFTER_SESSIONS}-session window or repeated since &middot; <b>{counts['held']}</b> held (changed, then
+{HOLD_AFTER_SESSIONS} sessions on a topic of the same type without a repeat; not confirmed by you) &middot; <b>{counts['accepted']}</b> accepted in your
+words &middot; {counts['resolved']} closed before 2026-11-14 &middot; {counts['handed-off']} handed to another lane.</p>
+<h2>Rules, most repeated first</h2>
+<table><tr><th>Rule</th><th class=num>Times</th><th>Last</th><th>Checks: caught / got past</th></tr>"""]
+    for rule, rs in sorted(by_rule.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        last = max(rs, key=fb_num)
+        cl = []
+        for c in checks.get(rule, []):
+            cls = "bad" if c["replace"] else ("ok" if c["caught"] else "dim")
+            verdict = ("got past, never caught anything: replace" if c["replace"]
+                       else "has caught" if c["caught"] else "no evidence either way")
+            cl.append(f"<li><span class={cls}>{len(c['caught'])} / {len(c['missed'])} &middot; {verdict}</span> "
+                      f"<span class=dim>({e(c['id'])}, since {e(c['since'])})</span> {e(c['check'][:220])}"
+                      + (f" <span class=dim>got past by {e(' '.join(c['missed'][:12]))}</span>" if c["missed"] else "")
+                      + "</li>")
+        out.append(f"<tr><td><b>{e(rule)}</b></td><td class=num>{len(rs)}</td><td>{e(last['date'])} <span class=dim>"
+                   f"{e(last['id'])}</span></td><td>{'<ul>' + ''.join(cl) + '</ul>' if cl else '<span class=dim>no check</span>'}</td></tr>")
+    out.append("</table>")
+    gates: dict[str, list[dict]] = {}
+    for r in rows:
+        if r.get("escaped"):
+            gates.setdefault(r["escaped"], []).append(r)
+    out.append("<h2>Which gate each failure got past</h2>")
+    if gates:
+        out.append("<table><tr><th>Gate</th><th class=num>Failures</th><th>Rows</th></tr>")
+        for g, rs in sorted(gates.items(), key=lambda kv: -len(kv[1])):
+            out.append(f"<tr><td>{e(g)}</td><td class=num>{len(rs)}</td><td>{e(' '.join(r['id'] for r in rs))}</td></tr>")
+        out.append("</table>")
+    out.append(f"<p class=dim>Recorded from 2026-12-10 on; {sum(1 for r in rows if not r.get('escaped'))} earlier rows "
+               "carry no gate.</p>")
+    opened = [r for r in rows if r["status"] in OPEN_STATES]
+    out.append(f"<h2>Open: no change made yet ({len(opened)})</h2><ul>"
+               + "".join(row_li(r, f" <span class=dim>{fb_age(r, today)} d</span>") for r in opened) + "</ul>")
+    repeats = [(r, [c for c in checks.get(r.get("rule") or "", []) if r["id"] in c["missed"]]) for r in rows]
+    repeats = [(r, cs) for r, cs in repeats if cs]
+    out.append(f"<h2>Repeats after a check already existed ({len(repeats)})</h2><ul>"
+               + "".join(row_li(r, f" <span class=bad>got past {len(cs)} check(s)</span> <span class=dim>"
+                                   f"({e(' '.join(c['id'] for c in cs[:10]))})</span>"
+                                   + (f" <span class=dim>gate: {e(r['escaped'])}</span>" if r.get("escaped") else ""))
+                         for r, cs in sorted(repeats, key=lambda x: -fb_num(x[0]))) + "</ul>")
+    waiting = [r for r in rows if r["status"] == "awaiting-owner"]
+    out.append(f"<h2>Changed, still being watched ({len(waiting)})</h2><ul>")
+    for r in sorted(waiting, key=lambda r: -fb_num(r)):
+        later = fb_later_same_rule(rows, r)
+        note = (f" <span class=bad>the rule came back: {e(' '.join(x['id'] for x in later[:8]))}</span>" if later else
+                f" <span class=dim>{fb_sessions_since(r, sessions)} of {HOLD_AFTER_SESSIONS} same-type sessions since the change</span>")
+        out.append(row_li(r, f"<br><span class=dim>changed {e(fb_changed(r))}: {e(r.get('change', '')[:300])}</span>{note}"))
+    out.append("</ul>")
+    held = [r for r in rows if r["status"] == "held"]
+    out.append(f"<h2>Held: changed, then {HOLD_AFTER_SESSIONS} same-type sessions without a repeat ({len(held)})</h2>"
+               "<p class=dim>Not confirmed by you. A new failure under the same rule puts the row back on watch.</p><ul>"
+               + "".join(row_li(r, f"<br><span class=dim>changed {e(fb_changed(r))}: {e(r.get('change', '')[:300])}</span>")
+                         for r in sorted(held, key=lambda r: -fb_num(r))) + "</ul>")
+    acc = [r for r in rows if r["status"] == "accepted"]
+    out.append(f"<h2>Accepted in your words ({len(acc)})</h2><ul>"
+               + "".join(row_li(r, f" <span class=dim>&ldquo;{e(r.get('accept_quote', ''))}&rdquo;</span>") for r in acc)
+               + "</ul></body></html>\n")
+    return "\n".join(out)
+
+
+def cmd_feedback(st: State, args, today: dt.date, now: dt.datetime | None = None) -> None:
     rows = read_jsonl(st.feedback_path)
+    stamp = (now or dt.datetime.combine(today, dt.time())).isoformat(timespec="seconds")
+    before_ = json.dumps(rows, sort_keys=True)
+    swept = fb_sweep_held(rows, all_session_dates(st), today)
+    newly_held, hold_broken = swept
+    if json.dumps(rows, sort_keys=True) != before_:
+        write_jsonl(st.feedback_path, rows)
+        if not (args.action == "queue" and getattr(args, "json", False)):
+            if newly_held:
+                print(f"held ({len(newly_held)}): changed, then {HOLD_RULE} under "
+                      f"the rule; off the confirm list, not accepted: {' '.join(newly_held)}")
+            if hold_broken:
+                print(f"no longer held ({len(hold_broken)}): the rule came back: {' '.join(hold_broken)}")
+            if swept.unheld:
+                print(f"no longer held ({len(swept.unheld)}): fewer than {HOLD_AFTER_SESSIONS} sessions on a topic of "
+                      f"the row's type since its change; awaiting the owner again: {' '.join(swept.unheld)}")
+    if args.action == "report":
+        out = Path(args.out) if args.out else st.home / "feedback-report.html"
+        write_text(out, fb_report_html(rows, all_session_dates(st), today))
+        print(f"feedback report: {len(rows)} rows -> {out.resolve().as_uri()}")
+        return
+    if args.action == "caught":
+        row = next((r for r in rows if r["id"] == args.id), None)
+        if not row or not row.get("check"):
+            sys.exit(f"{args.id}: no such row with a check (feedback rules lists the checks per rule)")
+        note = " ".join(args.note.split())
+        if len(note) < 8:
+            sys.exit("--note: what the check stopped, and where (a page, a key, a run)")
+        row.setdefault("catches", []).append({"date": today.isoformat(), "note": note})
+        write_jsonl(st.feedback_path, rows)
+        print(f"{row['id']}: catch recorded for its check ({len(row['catches'])} so far): {row['check'][:100]}")
+        return
     if args.action == "queue":
         q = fb_queue(rows, today)
         if args.json:
             print(json.dumps(q))
         else:
             print(f"open {q['open']} (overdue {len(q['overdue'])}), handed off {len(q['handedOff'])}, "
-                  f"awaiting the owner {q['awaiting']} (asked-for {len(q['awaitingStale'])})")
+                  f"awaiting the owner {q['awaiting']} (asked-for {len(q['awaitingStale'])}), held {q['held']}")
         return
     if args.action == "triage":
         opened = sorted((r for r in rows if r["status"] in OPEN_STATES), key=lambda r: -fb_age(r, today))
@@ -702,18 +1175,39 @@ def cmd_feedback(st: State, args, today: dt.date) -> None:
             print(f"{i}. {r['id']} ({r['date']}{', ' + r['topic'] if r.get('topic') else ''})")
             print(f"   you said: {r['text'][:220]}")
             print(f"   changed:  {r.get('change', '')[:220]}")
+            later = fb_later_same_rule(rows, r)
+            if later:
+                print(f"   the rule came back since: {' '.join(x['id'] for x in later[:8])} (the change did not stop it)")
+        print(f"(A row leaves this list on its own after {HOLD_RULE} under its "
+              "rule: status held, never accepted.)")
         print("Record each answer with the owner's words: feedback accept|reopen ID [ID ...] --quote \"...\"; "
               "'not used yet' stays awaiting.")
         return
     if args.action == "add":
         match, rule, best, score = find_repeat(rows, args.text, args.rule)
         row = {"id": next_id(rows, "f"), "date": today.isoformat(), "source": args.source,
-               "topic": args.topic or "", "text": args.text, "status": "open", "change": "", "rule": rule}
+               "topic": args.topic or "", "text": args.text, "status": "open", "change": "", "rule": rule,
+               "at": stamp}
         if match:
             row["repeat_of"] = match["id"]
+        if args.escaped:
+            row["escaped"] = " ".join(args.escaped.split())
         rows.append(row)
+        _, broken = fb_sweep_held(rows, all_session_dates(st), today)
         write_jsonl(st.feedback_path, rows)
         print(f"{row['id']} recorded" + (f" (rule {rule})" if rule else ""))
+        if broken:
+            print(f"  no longer held (the rule came back): {' '.join(broken)}")
+        got_past = [c for c in fb_checks(rows).get(rule or "", []) if row["id"] in c["missed"]]
+        for c in got_past:
+            print(f"  check of {c['id']} did not catch {row['id']}: {c['check'][:110]}")
+        flagged = [c for c in got_past if c["replace"]]
+        if flagged:
+            print(f"  {len(flagged)} of them have never been recorded catching anything: the fix replaces one "
+                  f"(feedback resolve {row['id']} ... --replaces <id>), it does not add a {len(got_past) + 1}th beside them")
+        if row["source"] == "owner" and not row.get("escaped"):
+            print(f"  which gate did it get past? learn.py feedback tag {row['id']} --escaped \"<gate>\" "
+                  "(resolve needs it)")
         if match:
             n = rule_count(rows, rule) if rule else 2
             print(f"REPEAT of {match['id']} (rule {rule or '?'}, given {n} times): needs a mechanical check, not prose")
@@ -733,13 +1227,20 @@ def cmd_feedback(st: State, args, today: dt.date) -> None:
         row = next((r for r in rows if r["id"] == args.id), None)
         if not row:
             sys.exit(f"no feedback {args.id}")
-        row["rule"] = args.rule
-        earlier = [r for r in rows if r.get("rule") == args.rule and r is not row and int(r["id"][1:]) < int(row["id"][1:])]
-        if earlier and not row.get("repeat_of"):
-            row["repeat_of"] = earlier[0]["id"]
+        if not args.rule and not args.escaped:
+            sys.exit("feedback tag: give --rule SLUG and/or --escaped \"<the gate the failure got past>\"")
+        if args.escaped:
+            row["escaped"] = " ".join(args.escaped.split())
+            print(f"{row['id']}: got past: {row['escaped']}")
+        if args.rule:
+            row["rule"] = args.rule
+            earlier = [r for r in rows if r.get("rule") == args.rule and r is not row and int(r["id"][1:]) < int(row["id"][1:])]
+            if earlier and not row.get("repeat_of"):
+                row["repeat_of"] = earlier[0]["id"]
+            fb_sweep_held(rows, all_session_dates(st), today)
+            print(f"{row['id']}: rule {args.rule} (given {rule_count(rows, args.rule)} times)"
+                  + (f", repeat of {row['repeat_of']}" if row.get("repeat_of") else ""))
         write_jsonl(st.feedback_path, rows)
-        print(f"{row['id']}: rule {args.rule} (given {rule_count(rows, args.rule)} times)"
-              + (f", repeat of {row['repeat_of']}" if row.get("repeat_of") else ""))
     elif args.action == "resolve":
         row = next((r for r in rows if r["id"] == args.id), None)
         if not row:
@@ -753,15 +1254,49 @@ def cmd_feedback(st: State, args, today: dt.date) -> None:
             err = check_refs_ok(args.check)
             if err:
                 sys.exit(f"--check: {err}")
-        row.update(status="awaiting-owner", change=args.change, changed=today.isoformat())
+        if args.escaped:
+            row["escaped"] = " ".join(args.escaped.split())
+        if row["source"] == "owner":
+            gate = row.get("escaped", "")
+            if not gate:
+                sys.exit(f"{row['id']} reached the owner: say which gate it got past, --escaped \"<gate>\" (a script, "
+                         "the reader, the key, a rule applied by hand), or \"none: <why nothing looks at this>\". The "
+                         "fix belongs at that gate.")
+            if not gate.lower().startswith("none") and not (
+                    fb_gate_words(gate) & fb_gate_words(args.change + " " + (args.check or ""))):
+                sys.exit(f"{row['id']} got past: {gate}. The change does not mention that gate: say what now stops "
+                         "this there (or what new gate stands in its place), in --change.")
+        replaced = []
+        if args.check:
+            flagged = [c for c in fb_checks(rows).get(row.get("rule") or "", []) if c["replace"] and c["id"] != row["id"]]
+            for rid in args.replaces or []:
+                old = next((r for r in rows if r["id"] == rid and r.get("check")), None)
+                if not old or old.get("rule") != row.get("rule"):
+                    sys.exit(f"--replaces {rid}: not a row with a check under rule {row.get('rule') or '?'}")
+                replaced.append(old)
+            if flagged and not replaced and not args.extends:
+                sys.exit(f"rule {row.get('rule')}: {len(flagged)} check(s) have been got past and never recorded catching "
+                         f"anything ({' '.join(c['id'] for c in flagged[:14])}). Another entry beside them is how the "
+                         "list grew. Say which this one replaces (--replaces ID [ID ...]), or why none of them is the "
+                         "one that failed here (--extends \"<why>\"). A check that did stop something: feedback caught "
+                         "ID --note \"...\".")
+        row.update(status="awaiting-owner", change=args.change, changed=today.isoformat(), changed_at=stamp)
+        for old in replaced:
+            old["replaced_by"] = row["id"]
+        if replaced:
+            row["replaces"] = [r["id"] for r in replaced]
+        if args.extends:
+            row["extends"] = " ".join(args.extends.split())
         if args.check:
             row["check"] = args.check
         if args.no_check_possible:
             row["no_check_possible"] = args.no_check_possible
         write_jsonl(st.feedback_path, rows)
-        print(f"{row['id']} changed; awaiting the owner" + (f"; check: {args.check}" if args.check else ""))
-        print(f"  it closes only on the owner's words after they used it: learn.py feedback accept {row['id']} "
-              "--quote \"...\" (or feedback reopen)")
+        print(f"{row['id']} changed; awaiting the owner" + (f"; check: {args.check}" if args.check else "")
+              + (f"; replaces the check of {' '.join(row['replaces'])}" if replaced else ""))
+        print(f"  accepted only on the owner's words after they used it: learn.py feedback accept {row['id']} "
+              f"--quote \"...\" (or feedback reopen); held on its own after {HOLD_AFTER_SESSIONS} same-type sessions without a "
+              "repeat under the rule")
         if repeat or args.check:
             print(f"  update the row for rule {row.get('rule') or '?'} in {LEDGER}")
     elif args.action == "handoff":
@@ -783,7 +1318,7 @@ def cmd_feedback(st: State, args, today: dt.date) -> None:
             row = next((r for r in rows if r["id"] == rid), None)
             if not row:
                 sys.exit(f"no feedback {rid}")
-            if args.action == "accept" and row["status"] not in ("awaiting-owner", "resolved"):
+            if args.action == "accept" and row["status"] not in ("awaiting-owner", "held", "resolved"):
                 sys.exit(f"{row['id']} is {row['status']}: only a row with a recorded change (awaiting-owner) can be "
                          "accepted, and only by the owner's words")
             if args.action == "reopen" and row["status"] in ("open", "reopened"):
@@ -796,13 +1331,21 @@ def cmd_feedback(st: State, args, today: dt.date) -> None:
         rules: dict[str, list[dict]] = {}
         for r in rows:
             rules.setdefault(r.get("rule") or "(untagged)", []).append(r)
+        evidence = fb_checks(rows)
         for rule, rs in sorted(rules.items(), key=lambda kv: (-len(kv[1]), kv[0])):
             checks = sorted({r["check"] for r in rs if r.get("check")})
             print(f"{rule:28} {len(rs):2}x  {' '.join(r['id'] for r in rs)}" + (f"  check: {'; '.join(checks)}" if checks else ""))
+            if args.brief:
+                continue
+            for c in evidence.get(rule, []):
+                print(f"    {c['id']} caught {len(c['caught'])} / got past {len(c['missed'])}"
+                      + ("  REPLACE (got past, never caught anything)" if c["replace"] else "")
+                      + f": {c['check'][:90]}" + (f"  <- {' '.join(c['missed'][:10])}" if c["missed"] else ""))
     elif args.action == "list":
         for r in rows:
             if args.all or r["status"] in OPEN_STATES + ("awaiting-owner",):
-                tag = (f" <{r['rule']}>" if r.get("rule") else "") + (f" repeat of {r['repeat_of']}" if r.get("repeat_of") else "")
+                tag = ((f" <{r['rule']}>" if r.get("rule") else "") + (f" repeat of {r['repeat_of']}" if r.get("repeat_of") else "")
+                       + (f" got past: {r['escaped']}" if r.get("escaped") else ""))
                 print(f"{r['id']} {r['date']} [{r['source']}{'/' + r['topic'] if r['topic'] else ''}] "
                       f"{r['status']}{tag}: {r['text']}" + (f"  -> {r['change']}" if r.get("change") else ""))
 
@@ -812,12 +1355,11 @@ def cmd_feedback(st: State, args, today: dt.date) -> None:
 # Owner, 2026-11-09 (f056): "i basically didn't get anything done in this session ... was just fighting you": the
 # slot went on tooling and page defects. `topic prep --status ready` now runs ready-check and refuses on a FAIL.
 RUN_PAGE_SCRIPTS = True  # selftest turns the external page scripts off (they need node and Chrome)
-_RID = re.compile(r"\br(\d{3})\b")
+_RID = re.compile(r"\br(\d{3,})\b")  # r001 ... r999, r1000 ...
 _DASHES = chr(0x2013) + chr(0x2014)  # en and em dash, spelled out so no editor or write tool alters them
-_RRANGE = re.compile(r"\br(\d{3})\s*(?:-|[" + _DASHES + r"]|\.\.|to)\s*r?(\d{3})\b")
+_RRANGE = re.compile(r"\br(\d{3,})\s*(?:-|[" + _DASHES + r"]|\.\.|to)\s*r?(\d{3,})\b")
 _CHAT = re.compile(r"\b(?:in|into|via|to|through|over|on)\s+(?:the\s+)?chat\b|:\s*chat\b|\bchat\s+only\b", re.I)
 _NOT_CHAT = re.compile(r"\b(?:no|not|never|instead\s+of|rather\s+than)\s+(?:in\s+|via\s+|on\s+)?(?:the\s+)?chat\b", re.I)
-_ON_PAGE = re.compile(r"\b(?:page|box|boxes|db|field|textarea)\b", re.I)
 _SETTLED = re.compile(r"\b(?:defer|deferred|moved|retired|dropped|done|answered|graded|invalid)\b", re.I)
 KEY_PARTS = [  # (what, pattern, topic types, level): SKILL.md Prepare step 4
     ("plan", r"(?im)^\s*(?:#{1,6}[^\n]*\bplan\b|\*\*[^*\n]*\bplan\b|[-*]?\s*plan\s*[:(])", TYPES, "FAIL"),
@@ -849,20 +1391,40 @@ def find_key(st: State, slug: str, day: dt.date) -> Path | None:
 
 
 def find_page(st: State, slug: str, meta: dict, given: str | None = None) -> Path | None:
-    """--page, else meta.json "page" (relative to the topic folder), else the newest .html in the topic folder."""
+    """--page, else meta.json "page" (relative to the topic folder), else the newest .html in the topic folder. A
+    page of parts finished earlier (`<page stem>-parts-<n>.html`, f160) is never the session's page."""
     if given:
         return Path(given)
     d = st.topics_dir / slug
     if meta.get("page"):
         return d / meta["page"]
     skip = {"sources", "lab", "later", "sessions", "recordings"}
-    found = [p for p in d.rglob("*.html") if not skip & set(p.relative_to(d).parts[:-1]) and "pre-" not in p.name]
+    found = [p for p in d.rglob("*.html") if not skip & set(p.relative_to(d).parts[:-1]) and "pre-" not in p.name
+             and "-parts-" not in p.name]
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
 
+def exposed(h: dict) -> bool:
+    """Did this history entry show the owner the item? A first attempt (graded, or a legacy result) did; a voided
+    grade, a retry (its first attempt carries the date, and a withdrawn one takes the retry with it) and an
+    `ungraded` record without `exposed` (no opportunity, broken prompt, failed delivery) did not."""
+    if h.get("voided") or h.get("retry"):
+        return False
+    return bool(h.get("exposed")) if "ungraded" in h else True
+
+
 def last_check(r: dict) -> dt.date:
-    days = [r.get("created"), r.get("last_review")] + [h.get("date") for h in r.get("history", [])]
-    return max(dt.date.fromisoformat(d) for d in days if d)
+    """The last day the owner met the item: its creation, its last graded review, or an exposure in its history.
+    An ungraded record of no opportunity or a failed delivery does not delay it (pilot fixes, 2026-12-12)."""
+    days = [r.get("created"), r.get("last_review")] + [h.get("date") for h in r.get("history", []) if exposed(h)]
+    return max((dt.date.fromisoformat(d) for d in days if d), default=dt.date.min)
+
+
+def last_seen(r: dict) -> dt.date | None:
+    """last_check without the creation date: the guard on a new grade (an `--allow-soon` item was due early on
+    purpose when it was made)."""
+    days = [r.get("last_review")] + [h.get("date") for h in r.get("history", []) if exposed(h)]
+    return max((dt.date.fromisoformat(d) for d in days if d), default=None)
 
 
 # Owner, 2026-11-11 (f068, repeat of the scheduling rule f022/f038): the tutor called a Dutch session "tonight's"
@@ -920,158 +1482,6 @@ def core_boxes(html: str) -> int:
     p.feed(html)
     p.close()
     return p.count
-
-
-# ---------- source-based sessions (owner decision, 2026-11-15; references/concept.md) ----------
-# A concept topic's material is a vetted source. Its session has no study page: the owner is shown a brief
-# (`prep/<date>.brief.md`: changelog, per source section a reading brief of at most BRIEF_LINES lines and one or two
-# plain questions, the lab prediction) and the tutor keeps the key (`prep/<date>.tutor-only.md`: per question a
-# `Checks:` and an `Answer:` line). Before this mode existed, prep-check failed every such session with "no study
-# page" and ready-check read the retired page, so the session could never be marked ready.
-MODES = ("page", "source")
-BRIEF_LINES = 5          # concept.md: "a reading brief of at most five lines"
-BRIEF_QUESTIONS = (1, 2)  # concept.md: "one or two per section"
-_HEADING = re.compile(r"^\s*#{1,6}\s+(.*\S)\s*$")
-_READ_HEADING = re.compile(r"(?i)^read\b")
-_QLINE = re.compile(r"^\s*(?:[-*]\s*)?\**(Q\d+[a-z]?)\b")
-# Owner, 2026-11-15 (f099): 'a section opens with "A tiny state sensitivity is not yet a statement about a weight".
-# that's shit writing'. A section opens with what is in hand and what comes next, never with a negated statement.
-_NEGATED_OPENER = re.compile(r"(?i)\b(?:is|are|was|were|does|do|did|can|will)\s+not\b|\b\w+n't\b|\bnot\s+yet\b|\bno\s+longer\b")
-# Owner, 2026-11-15 (f097): "what is BPTT? word is introduced randomly w/o deabbreviation". An expert model reader
-# does not notice an abbreviation it knows (four rounds missed it), so this is a script check.
-_ABBREV = re.compile(r"(?<![\w\\{])([A-Z]{2,}[0-9]?)s?(?![\w}])")
-EVERYDAY_ABBREVS = {"PDF", "URL", "HTML", "CPU", "GPU", "OK", "ID", "PC", "CSV", "PNG"}
-_TOPIC_PATH = re.compile(r"(?<![\w/:.-])((?:sources|lab)/[\w./-]*\w)")
-
-
-def session_mode(meta: dict, ns: dict | None) -> str:
-    """A session's mode: what `topic next --mode` stored, else page.
-
-    Owner, 2026-11-15 (f103): a concept lesson is a module on a page built from the source; the brief-only source
-    mode was tried once and rejected, so it is never the default. It runs only when booked with `--mode source`."""
-    return (ns or {}).get("mode") or "page"
-
-
-def session_on(st: State, meta: dict, day: dt.date) -> dict | None:
-    return next((ns for ns in booked(st, meta) if ns["date"] == day.isoformat()), None)
-
-
-def find_brief(st: State, slug: str, day: dt.date) -> Path:
-    return st.topics_dir / slug / "prep" / f"{day.isoformat()}.brief.md"
-
-
-def owner_abbrevs(st: State, meta: dict) -> set[str]:
-    """Abbreviations the owner uses themselves (their profile and the topic goal they gave) need no expansion."""
-    text = meta.get("goal", "")
-    profile = st.home / "profile.md"
-    if profile.exists():
-        text += "\n" + profile.read_text(encoding="utf-8")
-    return {m.group(1) for m in _ABBREV.finditer(text)} | EVERYDAY_ABBREVS
-
-
-def brief_findings(text: str, allowed: set[str]) -> list[tuple[str, str]]:
-    """Mechanical checks on what the owner is shown in a source-based session. They cover only what a script can
-    see: the line limit, the question count, one ask per question, a negated opener, an unexpanded abbreviation."""
-    out: list[tuple[str, str]] = []
-    lines = text.splitlines()
-    sections: list[tuple[str, list[str]]] = [("", [])]
-    for ln in lines:
-        m = _HEADING.match(ln)
-        if m:
-            sections.append((m.group(1), []))
-        elif ln.strip():
-            sections[-1][1].append(ln)
-    reads = [(h, body) for h, body in sections if _READ_HEADING.match(h)]
-    if not reads:
-        out.append(("FAIL", "brief has no '## Read: <source, section>' heading: one per source section (concept.md)"))
-    for h, body in reads:
-        qs = [ln for ln in body if _QLINE.match(ln)]
-        brief = [ln for ln in body if not _QLINE.match(ln)]
-        if len(brief) > BRIEF_LINES:
-            out.append(("FAIL", f"'{h}': {len(brief)} brief lines, at most {BRIEF_LINES} per section (concept.md)"))
-        if not BRIEF_QUESTIONS[0] <= len(qs) <= BRIEF_QUESTIONS[1]:
-            out.append(("FAIL", f"'{h}': {len(qs)} question line(s) (Q1, Q2, ...); one or two per section (concept.md)"))
-    for h, body in sections:
-        if h and body and not _QLINE.match(body[0]) and _NEGATED_OPENER.search(body[0]):
-            out.append(("FAIL", f"'{h}' opens with a negation ('{body[0].strip()[:60]}'): open with what is in hand "
-                                "and what comes next (f099)"))
-        for ln in body:
-            m = _QLINE.match(ln)
-            if m and ln.count("?") > 1:
-                out.append(("FAIL", f"{m.group(1)} holds {ln.count('?')} question marks: one ask per question "
-                                    "(f089, f091)"))
-    seen: set[str] = set()
-    for m in _ABBREV.finditer(text):
-        ab = m.group(1)
-        if ab in seen or ab in allowed:
-            continue
-        seen.add(ab)
-        before, after = text[max(0, m.start() - 1):m.start()], text[m.end():m.end() + 2]
-        if not (before == "(" or after.lstrip(" ").startswith("(")):
-            n = text.count("\n", 0, m.start()) + 1
-            out.append(("FAIL", f"brief line {n}: '{ab}' is not spelled out where it first appears, as 'long form "
-                                f"({ab})' or '{ab} (long form)' (f097)"))
-    return out
-
-
-def source_findings(st: State, slug: str, day: dt.date) -> tuple[list[tuple[str, str]], Path | None]:
-    """prep-check for a source-based session: the brief the owner is shown, the tutor's key, the files they name."""
-    meta = st.topic(slug)
-    d = st.topics_dir / slug
-    out: list[tuple[str, str]] = []
-    key, brief = find_key(st, slug, day), find_brief(st, slug, day)
-    key_text = key.read_text(encoding="utf-8") if key else ""
-    brief_text = brief.read_text(encoding="utf-8") if brief.exists() else ""
-    if key is None:
-        out.append(("FAIL", f"no prep key topics/{slug}/prep/{day.isoformat()}.tutor-only.md (answers; never shown)"))
-    if not brief_text:
-        out.append(("FAIL", f"no brief topics/{slug}/prep/{day.isoformat()}.brief.md (what the owner is shown: "
-                            "changelog, reading brief and questions per source section, the lab prediction)"))
-        return out, key
-    out += brief_findings(brief_text, owner_abbrevs(st, meta))
-    for name, text in (("key", key_text), ("brief", brief_text)):
-        for n, ln in enumerate(text.splitlines(), 1):
-            m = _SLOT_WORDING.search(re.sub(r"~~.*?~~", "", ln))
-            if m:
-                out.append(("FAIL", f"{name} line {n} says '{m.group(0)}': sessions aren't tied to a time of day (f068)"))
-                break
-    if not re.search(r"(?i)\bfile:///\S+|\bhttps?://\S+", brief_text):
-        out.append(("FAIL", "brief gives no link to the source (a bare file:/// URI or the https address; f004, f039)"))
-    paths = sorted(set(_TOPIC_PATH.findall(key_text + "\n" + brief_text)))
-    if key and not any(p.startswith("sources/") for p in paths):
-        out.append(("FAIL", "key names no local copy of the source (sources/<file>): download it and read the "
-                            "sections before naming them (concept.md)"))
-    for p in paths:
-        if not (d / p).exists():
-            out.append(("FAIL", f"{p} is named in the key or brief and does not exist under topics/{slug}/"))
-    if key:
-        blocks: dict[str, str] = {}
-        cur = None
-        for ln in key_text.splitlines():
-            m = _QLINE.match(_HEADING.match(ln).group(1) if _HEADING.match(ln) else ln)
-            if m:
-                cur = m.group(1)
-                blocks.setdefault(cur, "")
-            elif _HEADING.match(ln):
-                cur = None
-            if cur:
-                blocks[cur] += ln + "\n"
-        for q in sorted({m.group(1) for ln in brief_text.splitlines() if (m := _QLINE.match(ln))}):
-            for part in ("Checks:", "Answer:"):
-                if part not in blocks.get(q, ""):
-                    out.append(("FAIL", f"key has no '{part}' line for {q}: what the question checks in one sentence, "
-                                        "and the answer solved from the stem alone (SKILL.md, question standard)"))
-        log = d / "log.md"
-        if log.exists() and log.stat().st_mtime > key.stat().st_mtime + 60:
-            out.append(("FAIL", "log.md changed after the key was written: reconcile the key and brief with it (f049)"))
-    reviews = [r for r in read_jsonl(st.reviews_path) if r["topic"] == slug]
-    for r in reviews:
-        if r["status"] == "active" and r.get("due") and r["due"] <= day.isoformat():
-            gap = (day - last_check(r)).days
-            if gap < MIN_GAP_DAYS:
-                out.append(("FAIL", f"{r['id']} was last checked {last_check(r)}, {gap} day(s) before {day}: a next-day "
-                                    f"duplicate; run learn.py review defer {r['id']} (f048, f049)"))
-    return out, key
 
 
 def unknowns_findings(st: State, slug: str) -> list[tuple[str, str]]:
@@ -1247,14 +1657,270 @@ def load_findings(st: State, slug: str, text: str) -> list[tuple[str, str]]:
     return []
 
 
-def prep_findings(st: State, slug: str, day: dt.date, page: str | None = None) -> tuple[list[tuple[str, str]], Path | None, Path | None]:
-    """The prep key's own checks: its parts, due reviews on the page and not in chat, none too soon, ids reconciled.
-    A source-based session (no page) has its own checks: source_findings."""
+# Owner-approved pilot design, 2026-12-12 ("What can the learner do without help?", Codex and Fable): the page shows
+# the reviews selected for the sitting, the rest of the queue keeps its dates, and the selection is checked against
+# the queue on the day the session actually runs. Until then every due item had to be named on the page (19 words
+# and 9 patterns were due on 12-12: 55.5 planned minutes at the rates below), and a name in the page text or in a
+# key line counted as "on the page" whether or not it had a box. The key carries `Reviews: r004, r017` (or
+# `Reviews: none`); each selected item needs an answer box of its own; a box for an item that is not selected or not
+# due fails; unselected due items are listed and keep their dates. A ledger may cap the minutes (`Review-minutes:`
+# per 30 minutes of session).
+_REVIEWS_KEY = re.compile(r"(?im)^[\s>*_-]*Reviews\s*\**\s*:\s*\**\s*(.*)$")
+_REVIEW_CAP_SKIP = re.compile(r"(?im)^[\s>*_-]*Review-cap-skip\s*\**\s*:\s*\**\s*\w")
+_REVIEW_TOKEN = re.compile(r"^r(\d{3,})(?:\s*(?:-|[" + _DASHES + r"]|\.\.|to)\s*r?(\d{3,}))?$")
+_PRINTED_BUDGET = re.compile(r"\s*\(\s*\d+(?:\.\d+)?\s+of\s+\d+(?:\.\d+)?\s+min\b[^()]*\)\s*$")  # as review list prints it
+_TEXTAREA = re.compile(r"(?is)<textarea\b([^>]*)>")
+_ATTR_Q = re.compile(r"""(?is)\bdata-q\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+_ATTR_OFF = re.compile(r"(?i)(?<![\w-])(?:disabled|readonly)(?![\w-])")
+
+
+def active_scope(text: str) -> tuple[str, str]:
+    """(the part of a key the session runs from, its name): the last "## Run <date>" section when there is one (an
+    earlier run's selection, card rows and skips do not count), else the whole key."""
+    heads = list(_RUN_HEAD.finditer(text))
+    if not heads:
+        return text, "the key"
+    h = heads[-1]
+    nxt = re.search(r"(?m)^## ", text[h.end():])
+    return (text[h.start(): h.end() + nxt.start()] if nxt else text[h.start():]), f"its run of {h.group(1)}"
+
+
+def key_reviews(text: str) -> tuple[list[str] | None, str | None]:
+    """The active scope's selection: (ids in order, None), ([], None) for an explicit `Reviews: none`, (None, None)
+    when there is no Reviews line, (None, why) when it cannot be read. One line per run; every token an id
+    (r001, r1000) or a short range; an optional printed budget "(7.5 of 9 min; ...)" after it."""
+    scope, where = active_scope(text)
+    found = _REVIEWS_KEY.findall(scope)
+    if not found:
+        return None, None
+    if len(found) > 1:
+        return None, f"{where} has {len(found)} Reviews lines: one selection per run"
+    value = _PRINTED_BUDGET.sub("", re.sub(r"[*_`]", "", found[0])).strip().rstrip(".").strip()
+    if re.fullmatch(r"(?i)none", value):
+        return [], None
+    ids: list[str] = []
+    for tok in re.split(r"\s*,\s*", value) if value else [""]:
+        m = _REVIEW_TOKEN.match(tok)
+        if not m:
+            return None, f"'Reviews: {found[0].strip()}' is not a list of review ids: '{tok}' is not an id like r004"
+        lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+        if not 0 <= hi - lo <= 30:
+            return None, f"'{tok}' is not a range of review ids"
+        ids += [f"r{i:03d}" for i in range(lo, hi + 1)] if m.group(2) else ["r" + m.group(1)]
+    dup = sorted({i for i in ids if ids.count(i) > 1})
+    if dup:
+        return None, f"the Reviews line names {', '.join(dup)} twice"
+    return ids, None
+
+
+def review_boxes(page_text: str) -> tuple[dict[str, int], list[str]]:
+    """(per review id, how many enabled answer boxes are its own; labels of boxes shared by several ids). A box is a
+    `<textarea data-q>` whose label names the id: not an Ask box, not disabled or readonly, not inside a comment,
+    script, style or template, and not in a part worked in an earlier sitting (data-worked). A mention is no box."""
+    html = re.sub(r"(?is)<!--.*?-->|<(script|style|template)\b.*?</\1\s*>", " ", page_text or "")
+    html = test_student_module().drop_worked(html)
+    count: dict[str, int] = {}
+    shared: list[str] = []
+    for m in _TEXTAREA.finditer(html):
+        q = _ATTR_Q.search(m.group(1))
+        label = (q.group(1) if q.group(1) is not None else q.group(2)) if q else ""
+        if not label.strip() or label.strip().lower().startswith("ask") or _ATTR_OFF.search(m.group(1)):
+            continue
+        ids = ids_in(label)
+        if len(ids) > 1:
+            shared.append(label)
+        for i in ids if len(ids) == 1 else ():
+            count[i] = count.get(i, 0) + 1
+    return count, shared
+
+
+def card_rows(scope: str) -> dict[str, list[str]]:
+    """Per review id, the db card ids (`| <date>-b<n>-<nn> | ... |` rows) that name it in the active scope."""
+    out: dict[str, list[str]] = {}
+    for ln in scope.splitlines():
+        ln = re.sub(r"~~.*?~~", "", ln)
+        if _ITEM_ROW.match(ln):
+            doc = ln.split("|")[1].strip().split()[0]
+            for i in ids_in(ln):
+                out.setdefault(i, []).append(doc)
+    return out
+
+
+def card_reviews(dump: Path) -> dict[str, str]:
+    """Per exported card (a dump of the page's `items` collection, as check_cards.py reads it), the review it
+    grades (`tutor.review` or `review`)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("check_cards", SKILL_DIR / "scripts" / "check_cards.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    docs = mod.load(dump) if dump.is_dir() else {}
+    return {k: str((d.get("tutor") or {}).get("review") or d.get("review") or "") for k, d in docs.items()}
+
+def review_minutes(r: dict) -> float:
+    return MIN_PER_VOCAB if r.get("kind") == "vocab" else MIN_PER_PATTERN
+
+
+def refuse_superseded(row: dict, what: str) -> None:
+    if row["status"] == "superseded":
+        sys.exit(f"{row['id']} is superseded by its parts ({row['superseded']['why']}): {what}")
+
+
+def review_backlog(st: State, rows: list[dict], slug: str, day: dt.date) -> str:
+    """'' unless the topic's ledger caps review minutes (`Review-minutes:`) and more than one such block is due."""
+    cov = read_coverage(st, slug)
+    cap = cov.get("review_minutes") if cov else None
+    due = [r for r in rows if r["topic"] == slug and r["status"] == "active" and r.get("due") and r["due"] <= day.isoformat()]
+    mins = sum(review_minutes(r) for r in due)
+    return f"{len(due)} {slug} reviews are due ({mins:g} planned min, over one {cap}-min block)" if cap and mins > cap else ""
+
+
+def last_grade(r: dict) -> str | None:
+    graded = [h for h in r.get("history", []) if not h.get("retry") and not h.get("voided") and h.get("grade")]
+    return graded[-1]["grade"] if graded else None
+
+
+def select_reviews(due: list[dict], budget: float | None) -> tuple[list[dict], list[dict]]:
+    """(selected, kept in the queue) for a review budget in minutes, by the pilot's order: due words first; space
+    kept for the oldest pattern when both kinds wait; oldest due first within a kind, a prior miss first on a tie.
+    With no budget everything is listed in that order. Items that would expose one another are the tutor's call."""
+    order = lambda r: (r["due"], last_grade(r) != "again", r["id"])
+    words = sorted((r for r in due if r.get("kind") == "vocab"), key=order)
+    rest = sorted((r for r in due if r.get("kind") != "vocab"), key=order)
+    if budget is None:
+        return words + rest, []
+    chosen: list[dict] = []
+    left = budget - (MIN_PER_PATTERN if rest and words else 0)
+    for r in words:
+        if review_minutes(r) <= left + 1e-9:
+            chosen.append(r)
+            left -= review_minutes(r)
+    left += MIN_PER_PATTERN if rest and words else 0
+    for r in rest:
+        if review_minutes(r) <= left + 1e-9:
+            chosen.append(r)
+            left -= review_minutes(r)
+    for r in words:  # a pattern that did not fit leaves room for one more word
+        if r not in chosen and review_minutes(r) <= left + 1e-9:
+            chosen.append(r)
+            left -= review_minutes(r)
+    return chosen, [r for r in words + rest if r not in chosen]
+
+
+def review_cap(st: State, slug: str, text: str) -> float | None:
+    """The review minutes a session may spend: the ledger's `Review-minutes` per 30 minutes of the key's length."""
+    cov = read_coverage(st, slug)
+    if cov is None or cov.get("review_minutes") is None:
+        return None
+    heads = list(_RUN_HEAD.finditer(text))
+    mins = re.search(r"(\d+)\s*min\b", heads[-1].group(0)) if heads else re.search(r"\((\d+) min\)", text)
+    return cov["review_minutes"] * (int(mins.group(1)) if mins else 30) / 30
+
+
+def review_findings(st: State, slug: str, run: dt.date, day: dt.date, lines: list[str],
+                    page_text: str) -> tuple[list[tuple[str, str]], list[dict], set[str]]:
+    """The key's review selection against the queue on the run date (see _REVIEWS_KEY). Returns the findings, the
+    selected rows that are due, and the ids the selection names."""
+    out: list[tuple[str, str]] = []
+    rows = {r["id"]: r for r in read_jsonl(st.reviews_path)}
+    due = [r for r in rows.values() if r["topic"] == slug and r["status"] == "active" and r.get("due")
+           and r["due"] <= run.isoformat()]
+    due_ids = {r["id"] for r in due}
+    eligible = [r for r in due if (run - last_check(r)).days >= MIN_GAP_DAYS]
+    text = "\n".join(lines)
+    scope, where = active_scope(text)
+    sel_list, why = key_reviews(text)
+    sel = set(sel_list or [])
+    boxes, shared = review_boxes(page_text)
+    cards = card_rows(scope)
+    dump = st.topics_dir / slug / "prep" / f"{day.isoformat()}.cards"
+    exported = card_reviews(dump) if any(i in cards for i in sel - set(boxes)) else {}
+    chat_line: dict[str, int] = {}
+    for n, ln in enumerate(lines, 1):
+        ids = ids_in(ln)
+        if ids and _CHAT.search(_NOT_CHAT.sub("", ln)) and ln in scope:
+            for i in ids:
+                chat_line.setdefault(i, n)
+    how = f"`learn.py review list --due --topic {slug} --date {run} --budget <min>`"
+    if why:
+        out.append(("FAIL", f"key's Reviews line: {why}. Write 'Reviews: <ids>' as {how} prints it, or 'Reviews: none'"))
+    elif sel_list is None and due:
+        first = ", ".join(r["id"] for r in select_reviews(eligible, None)[0][:8]) or "none of them selectable today"
+        out.append(("FAIL", f"{where} selects no reviews: add 'Reviews: <ids>' (or 'Reviews: none'), chosen from the "
+                            f"{len(due)} due on {run} ({how} orders the selectable ones: {first}); the rest keep their "
+                            "dates"))
+    picked = []
+    for rid in sorted(sel):
+        r = rows.get(rid)
+        if r is None or r["topic"] != slug:
+            out.append(("FAIL", f"{rid} is in the Reviews line but is not a {slug} review item"))
+        elif r["status"] != "active" or not r.get("due"):
+            out.append(("FAIL", f"{rid} is in the Reviews line but is {r['status']}: it is not in the queue"))
+        elif rid not in due_ids:
+            out.append(("FAIL", f"{rid} is in the Reviews line but is not due until {r['due']} (run date {run}): "
+                                "take it out; a box for it would be graded early"))
+        else:
+            picked.append(r)
+            if rid in chat_line:
+                out.append(("FAIL", f"{rid} is routed to chat (key line {chat_line[rid]}): selected reviews are page "
+                                    "boxes, each with its own Submit (f047)"))
+            elif boxes.get(rid, 0) > 1:
+                out.append(("FAIL", f"{rid} has {boxes[rid]} answer boxes on the page: one box per selected item"))
+            elif rid not in boxes and rid in cards:
+                docs = cards[rid]
+                got = [c for c in docs if exported.get(c) == rid]
+                if not got:
+                    out.append(("FAIL", f"{rid} is a db card row ({', '.join(docs)}) in {where} and no exported card "
+                                        f"grades it: write the card with tutor.review \"{rid}\", dump the page's items "
+                                        f"collection (ArtifactData list, collection items, out_dir topics/{slug}/prep/"
+                                        f"{day.isoformat()}.cards), then check again. A key row alone is no box"))
+                elif len(docs) > 1:
+                    out.append(("FAIL", f"{rid} has {len(docs)} card rows in {where}: one card per selected item"))
+            elif rid not in boxes:
+                out.append(("FAIL", f"{rid} is selected but has no answer box of its own: an enabled <textarea data-q> "
+                                    "whose label names it alone, or an exported db card (a mention in the text is not "
+                                    "a box)"))
+            gap = (run - last_check(r)).days
+            if gap < MIN_GAP_DAYS:
+                out.append(("FAIL", f"{rid} was last checked {last_check(r)}, {gap} day(s) before {run}: a next-day "
+                                    f"duplicate; take it out of the Reviews line, it keeps its date (f048, f049)"))
+    for label in shared:
+        out.append(("FAIL", f"the answer box '{label}' names several review items: one box per item, so a hint or a "
+                            "miss on one does not grade the other"))
+    for rid in sorted(set(boxes) - sel):
+        r = rows.get(rid)
+        if r is None or r["topic"] != slug:
+            out.append(('FAIL', f'box {rid}: unknown box or belongs to a different topic'))
+            continue
+        why_ = (f"is due but not in the Reviews line" if rid in due_ids else
+                f"is not due on {run} ({'due ' + r['due'] if r.get('due') else r['status']})")
+        out.append(("FAIL", f"{rid} has an answer box but {why_}: select it, or take the box off (an unselected "
+                            "answer would be graded without a decision)"))
+    kept = [r for r in select_reviews(due, None)[0] if r["id"] not in sel]
+    if kept:
+        out.append(("INFO", f"{len(kept)} due item(s) not selected keep their due dates (oldest {kept[0]['due']}): "
+                            + ", ".join(r["id"] for r in kept[:12]) + (" ..." if len(kept) > 12 else "")))
+    cap = review_cap(st, slug, text)
+    spent = sum(review_minutes(r) for r in picked)
+    if cap is not None and spent > cap + 1e-9 and not _REVIEW_CAP_SKIP.search(scope):
+        out.append(("FAIL", f"the selected reviews need {spent:g} min ({MIN_PER_VOCAB} a word, {MIN_PER_PATTERN} a "
+                            f"pattern), over the {cap:g} min the ledger allows this session: select fewer (the rest "
+                            f"keep their dates), or 'Review-cap-skip: <reason>' in {where} when the owner asked for "
+                            "reviews"))
+    return out, picked, sel
+
+
+
+def prep_findings(st: State, slug: str, day: dt.date, page: str | None = None,
+                  run_day: dt.date | None = None) -> tuple[list[tuple[str, str]], Path | None, Path | None]:
+    """The prep key's own checks: its parts, its review selection against the queue on the day the session runs
+    (`run_day`, default the key's date), none too soon, ids reconciled."""
     meta = st.topic(slug)
-    if not page and session_mode(meta, session_on(st, meta, day)) == "source":
-        found, key = source_findings(st, slug, day)
-        return unknowns_findings(st, slug) + vocab_findings(st, slug) + found, key, None
+    run = run_day or day
     out: list[tuple[str, str]] = unknowns_findings(st, slug) + vocab_findings(st, slug)
+    ns = next((s for s in booked(st, meta) if s["date"] == day.isoformat()), None)
+    if ns and ns.get("mode") == "source":
+        out.append(("FAIL", "this session was booked as a reading brief with no page (--mode source), retired "
+                            "2026-12-12: a concept lesson is a module on a page; book it again with topic next"))
     key = find_key(st, slug, day)
     text = ""
     mins = None
@@ -1278,13 +1944,31 @@ def prep_findings(st: State, slug: str, day: dt.date, page: str | None = None) -
             out.append(("FAIL", f"log.md changed after the key was written: reconcile the key and page with it, "
                                 "drop answered items, then save the key (f049)"))
     page_path = find_page(st, slug, meta, page)
-    page_ids: set[str] = set()
+    page_text = ""
     if page_path is None or not page_path.exists():
         out.append(("FAIL", f"no study page for {slug}" + (f" at {page_path}" if page_path else "")
                     + ": every topic's checks go on a page, built in prep (f024)"))
     else:
         page_text = page_path.read_text(encoding="utf-8")
-        page_ids = ids_in(page_text)
+        # f159 (owner, 2026-12-10: "hints should be prepared ahead of time also", "a limited number of them", "when
+        # you make the question basically you also make the hint"): every open question box has its hints in the key.
+        if key is not None:
+            for x in test_student_module().hints_findings(str(page_path), str(key)):
+                out.append(("FAIL", f"hints: {x}"))
+        # f158 (owner, 2026-12-10: "i don't believe you couldn't have figured out all of this when we were setting up
+        # the learning lane"): the key is written before the page, backward from the exit item, and each item with
+        # its response. A key dated before the step only warns.
+        if key is not None and meta["type"] in ("paper", "concept"):
+            ts_ = test_student_module()
+            log_p = st.topics_dir / slug / "log.md"
+            found = ts_.design_findings(str(page_path), str(key), log_p.read_text(encoding="utf-8") if log_p.exists() else "")
+            dated = re.match(r"\d{4}-\d{2}-\d{2}", key.name)
+            strict = ts_.design(text) is not None or bool(dated and dated.group(0) >= ts_.DESIGN_FROM)
+            if found and strict:
+                out += [("FAIL", f"design: {x}") for x in found[:10]]
+            elif found:
+                out.append(("WARN", f"design: the key predates the design step ({ts_.DESIGN_FROM}); a key written now "
+                                    f"would fail on {len(found)} point(s), the first: {found[0]}"))
         if mins and not any(_ITEM_ROW.match(ln) for ln in text.splitlines()):
             boxes = core_boxes(page_text)  # no item table in the key: the page's own boxes are the load
             if boxes * MIN_PER_ITEM > int(mins.group(1)):
@@ -1292,40 +1976,22 @@ def prep_findings(st: State, slug: str, day: dt.date, page: str | None = None) -
                                     f"{MIN_PER_ITEM} min each; the key has no item table, so the page was counted): "
                                     "move the rest into an 'If time' <details> or drop them (f069)"))
     lines = [re.sub(r"~~.*?~~", "", ln) for ln in text.splitlines()]
-    key_page_ids: set[str] = set()
-    chat_line: dict[str, int] = {}
-    for n, ln in enumerate(lines, 1):
-        ids = ids_in(ln)
-        bare = _NOT_CHAT.sub("", ln)
-        if ids and _CHAT.search(bare):
-            for i in ids:
-                chat_line.setdefault(i, n)
-        elif ids and _ON_PAGE.search(bare):
-            key_page_ids |= ids
+    found, selected, named = review_findings(st, slug, run, day, lines, page_text)
+    out += found
+    if run != day:
+        out.append(("INFO", f"booked for {day}, checked against the queue on the run date {run}"))
     reviews = [r for r in read_jsonl(st.reviews_path) if r["topic"] == slug]
-    due = [r for r in reviews if r["status"] == "active" and r.get("due") and r["due"] <= day.isoformat()]
-    for r in due:
-        rid = r["id"]
-        if rid in chat_line:
-            out.append(("FAIL", f"{rid} is routed to chat (key line {chat_line[rid]}): due reviews are page boxes, "
-                                "each with its own Submit (f047)"))
-        elif rid not in page_ids and rid not in key_page_ids:
-            out.append(("FAIL", f"{rid} is due on {day} but neither the page nor a page item in the key names it (f047)"))
-        gap = (day - last_check(r)).days
-        if gap < MIN_GAP_DAYS:
-            out.append(("FAIL", f"{rid} was last checked {last_check(r)}, {gap} day(s) before {day}: a next-day "
-                                f"duplicate; run learn.py review defer {rid} (f048, f049)"))
-    due_ids = {r["id"] for r in due}
-    others = {r["id"]: r for r in reviews if r["id"] not in due_ids}
+    due_ids = {r["id"] for r in reviews if r["status"] == "active" and r.get("due") and r["due"] <= run.isoformat()}
+    others = {r["id"]: r for r in reviews if r["id"] not in due_ids and r["id"] not in named}
     seen: set[str] = set()
     for n, ln in enumerate(lines, 1):
         for rid in sorted((ids_in(ln) & others.keys()) - seen):
             seen.add(rid)
-            if not _SETTLED.search(ln):
-                out.append(("WARN", f"key line {n} names {rid}, not due on {day} (due {others[rid].get('due') or 'retired'}): "
+            if not _SETTLED.search(ln) and not _REVIEWS_KEY.match(ln):
+                out.append(("WARN", f"key line {n} names {rid}, not due on {run} (due {others[rid].get('due') or others[rid]['status']}): "
                                     "reconcile the key with log.md (f049)"))
     if slug in FORMAT_TOPICS and key is not None:
-        out += format_findings(st, slug, day, key, "\n".join(lines), due)
+        out += format_findings(st, slug, day, key, "\n".join(lines), selected)
     if key is not None:
         out += coverage_findings(st, slug, day, "\n".join(lines))
         out += mix_findings(st, slug, day, key, "\n".join(lines))
@@ -1429,7 +2095,8 @@ def format_findings(st: State, slug: str, day: dt.date, key: Path, text: str, du
 COVERAGE_FILE = "coverage.md"
 COVERAGE_TOP = 3
 COVERAGE_GATE_KIND = "outcome"
-_COV_HEAD = re.compile(r"(?im)^[\s>*_-]*(Updated|Applies-from|Mix-from|Pick-from|Theme-started|Theme-length|Theme)\s*\**\s*:\s*\**\s*`?([A-Za-z0-9-]+)")
+_COV_HEAD = re.compile(r"(?im)^[\s>*_-]*(Updated|Applies-from|Mix-from|Pick-from|Baseline-from|Review-minutes|Theme-started|Theme-length|Theme)\s*\**\s*:\s*\**\s*`?([A-Za-z0-9-]+)")
+_COV_BLOCKED = re.compile(r"(?im)^[\s>*_-]*Baseline-blocked\s*\**\s*:\s*\**\s*(.*)$")
 _COV_KEY = re.compile(r"(?im)^[\s>*_-]*Coverage\s*\**\s*:\s*\**\s*(.+)$")
 _COV_SKIP = re.compile(r"(?im)^[\s>*_-]*Coverage-skip\s*\**\s*:\s*\**\s*\w")
 _THEME_KEY = re.compile(r"(?im)^[\s>*_-]*Theme\s*\**\s*:\s*\**\s*`?([A-Za-z0-9-]+)")
@@ -1480,10 +2147,18 @@ def read_coverage(st: State, slug: str) -> dict | None:
         seen.add(rid)
         rows.append({"id": rid, "kind": cells[2], "every": int(every) if every.isdigit() else None, "by": by,
                      "last": _cov_date(last), "n": int(count), "line": cells[6], "lineno": n})
-    length = head.get("theme-length", "")
+    length, cap = head.get("theme-length", ""), head.get("review-minutes", "")
+    blocked = {}  # Baseline-blocked: `baseline-speak` (why), ...: rows that cannot be sampled yet and stay outstanding
+    for m in _COV_BLOCKED.finditer(text):
+        for part in re.split(r",\s*(?=`?[a-z])", m.group(1)):
+            bm = re.match(r"\s*`?([a-z][a-z0-9-]*)`?\s*(?:\((.*)\))?", part)
+            if bm:
+                blocked[bm.group(1)] = (bm.group(2) or "").strip()
     return {"path": path, "text": text, "rows": rows, "bad": bad, "updated": _cov_date(head.get("updated")),
             "applies_from": _cov_date(head.get("applies-from")), "theme": head.get("theme"),
             "mix_from": _cov_date(head.get("mix-from")), "pick_from": _cov_date(head.get("pick-from")),
+            "baseline_from": _cov_date(head.get("baseline-from")), "baseline_blocked": blocked,
+            "review_minutes": int(cap) if cap.isdigit() else None,
             "theme_started": _cov_date(head.get("theme-started")), "theme_length": int(length) if length.isdigit() else None}
 
 
@@ -1555,7 +2230,8 @@ def coverage_findings(st: State, slug: str, day: dt.date, text: str) -> list[tup
     if late:
         out.append(("WARN", "dated coverage rows past their date: "
                             + ", ".join(f"{r['id']} (by {r['by']})" for r in late)))
-    if cov["theme"]:
+    drawn = pick_for(st, slug, day) if cov["pick_from"] and day >= cov["pick_from"] else None
+    if cov["theme"] and not (drawn and drawn.get("baseline")):  # a baseline sample is official, unthemed material
         tm = _THEME_KEY.search(text)
         if (tm is None or tm.group(1).lower() != cov["theme"].lower()) and not _THEME_SKIP.search(text):
             out.append(("FAIL", f"key is outside the current theme {cov['theme']} ({COVERAGE_FILE}): add 'Theme: "
@@ -1697,10 +2373,47 @@ def pick_pool(cov: dict, sessions: list[dt.date], day: dt.date) -> tuple[list[di
     return [p for p in main if p["weight"] > 0], sides
 
 
+# Pilot design, 2026-12-12: during initial measurement the main activity is a timed sample. From the ledger's
+# `Baseline-from` date, while a `baseline` row has never been done and is not listed in `Baseline-blocked`, the draw
+# is made among those rows alone, with equal chances; a redraw for the same date leaves out the rows already drawn
+# for it (the microphone is down: the next feasible sample, not the same one again). A blocked row stays visibly
+# outstanding and cannot be closed (`coverage --done` refuses it). When none is left, the weighted rotation resumes.
+BASELINE_KIND = "baseline"
+
+
+def baseline_state(cov: dict) -> tuple[list[str], list[str], dict[str, str]]:
+    """(sampled, missing and feasible, blocked with why) among the ledger's baseline rows."""
+    rows = [r for r in cov["rows"] if r["kind"] == BASELINE_KIND]
+    blocked = {r["id"]: cov["baseline_blocked"][r["id"]] for r in rows if r["id"] in cov["baseline_blocked"]}
+    return ([r["id"] for r in rows if r["last"] is not None],
+            [r["id"] for r in rows if r["last"] is None and r["id"] not in blocked],
+            {i: why for i, why in blocked.items() if next(r for r in rows if r["id"] == i)["last"] is None})
+
+
+def baseline_pool(st: State, slug: str, cov: dict, day: dt.date) -> list[dict] | None:
+    """The baseline draw for `day`, or None outside the sampling cycle (no feasible sample missing). A redraw never
+    falls through to the ordinary rotation while a feasible sample is missing: when every one was drawn for the day,
+    it stops (an owner's explicit request is the key's Coverage-skip)."""
+    if not cov.get("baseline_from") or day < cov["baseline_from"]:
+        return None
+    missing = baseline_state(cov)[1]
+    tried = {r["picked"] for r in read_picks(st, slug) if r.get("date") == day.isoformat()}
+    pool = [i for i in missing if i not in tried]
+    if missing and not pool:
+        sys.exit(f"every feasible baseline sample was drawn for {day} ({', '.join(missing)}) and none could run: no "
+                 f"ordinary draw replaces them. List one that cannot run under Baseline-blocked in {COVERAGE_FILE}, "
+                 "run one another day, or, when the owner asks for something else, write 'Coverage-skip: <their "
+                 "request>' in the key")
+    return [{"id": i, "weight": 1.0} for i in pool] or None
+
+
 def draw_pick(st: State, slug: str, cov: dict, day: dt.date, reason: str | None = None) -> dict:
     import random
     rng = random.SystemRandom()
     main, sides = pick_pool(cov, session_dates(st, slug), day)
+    base = baseline_pool(st, slug, cov, day)
+    if base:
+        main, sides = base, []
     if not main:
         sys.exit(f"{COVERAGE_FILE} has no tracked outcome rows to draw from")
     picked = rng.choices([p["id"] for p in main], weights=[p["weight"] for p in main])[0]
@@ -1712,6 +2425,10 @@ def draw_pick(st: State, slug: str, cov: dict, day: dt.date, reason: str | None 
         pool.remove(s)
     row = {"date": day.isoformat(), "picked": picked, "pool": main, "sides": drawn_sides,
            "at": dt.datetime.now().isoformat(timespec="seconds")}
+    if base:
+        row["baseline"] = True
+    if cov.get("baseline_from") and baseline_state(cov)[2]:  # blocked samples stay visible, cycle over or not
+        row["outstanding"] = sorted(baseline_state(cov)[2])
     if reason:
         row["redrawn"] = reason
     rows = read_picks(st, slug)
@@ -1722,7 +2439,10 @@ def draw_pick(st: State, slug: str, cov: dict, day: dt.date, reason: str | None 
 
 def pick_line(row: dict) -> str:
     pool = ", ".join(f"{p['id']} {p['weight']:g}" for p in sorted(row["pool"], key=lambda p: -p["weight"]))
-    return (f"picked for {row['date']}: {row['picked']}  (drawn by lot from: {pool})"
+    return (f"picked for {row['date']}: {row['picked']}  ("
+            + ("baseline sample, drawn without replacement from the feasible missing rows: " if row.get("baseline")
+               else "drawn by lot from: ") + f"{pool})"
+            + (f"; still outstanding, blocked: {', '.join(row['outstanding'])}" if row.get("outstanding") else "")
             + (f"; alongside, if they fit it: {', '.join(row['sides'])}" if row.get("sides") else "")
             + (f"; redrawn: {row['redrawn']}" if row.get("redrawn") else ""))
 
@@ -1765,6 +2485,11 @@ def coverage_lines(st: State, slug: str, today: dt.date) -> list[str]:
     if cov["updated"] and sessions and cov["updated"] < max(sessions):
         out.append(f"  coverage: ledger updated {cov['updated']}, last session {max(sessions)}: "
                    f"learn.py coverage {slug} --done <ids> --date {max(sessions)}")
+    done_, missing, blocked = baseline_state(cov)
+    if missing or blocked:
+        out.append(f"  baseline samples: done {', '.join(done_) or 'none'}; missing {', '.join(missing) or 'none'}"
+                   + (f"; outstanding, blocked: " + ", ".join(f"{i} ({why or 'no reason given'})"
+                                                          for i, why in blocked.items()) if blocked else ""))
     if cov["theme"]:
         ran = sum(1 for s in sessions if cov["theme_started"] and s >= cov["theme_started"])
         out.append(f"  theme: {cov['theme']}" + (f", {ran} of {cov['theme_length']} sessions run"
@@ -1793,6 +2518,33 @@ def cmd_coverage(st: State, args, today: dt.date) -> None:
         unknown = [i for i in (args.done or []) if i not in by_id]
         if unknown:
             sys.exit(f"not a row of {COVERAGE_FILE}: {', '.join(unknown)}")
+        samples = [i for i in dict.fromkeys(args.done or []) if by_id[i]["kind"] == BASELINE_KIND]
+        blocked = [i for i in samples if i in cov["baseline_blocked"]]
+        if blocked:
+            sys.exit(f"{', '.join(blocked)} is blocked in {COVERAGE_FILE} (Baseline-blocked: "
+                     f"{cov['baseline_blocked'][blocked[0]] or 'no reason given'}): it stays outstanding until its "
+                     "method exists; a typed answer does not close a speaking sample")
+        if samples and not (args.evidence or "").strip():
+            sys.exit(f"{', '.join(samples)} is a baseline sample: --evidence \"<where the first answers, time and "
+                     "provenance are kept>\" (only an attempted sample is recorded)")
+        for i in samples:  # an initial sample is recorded once, on the day it was done, never before its draw
+            if by_id[i]["last"] is not None:
+                sys.exit(f"{i} already has its initial sample ({by_id[i]['last']}): it is kept; a later comparable "
+                         "sample goes in log.md")
+            last_pick = {dt.date.fromisoformat(p['date']): p.get('picked') for p in read_picks(st, args.slug)}
+            drawn = sorted(d for d, p in last_pick.items() if p == i)
+            if not drawn:
+                sys.exit(f'sample {i}: no current recorded draw (none recorded, or superseded by a later repick for its date); record the draw before stamping')
+            floor = min(drawn)
+            if day > today or (floor and day < floor):
+                sys.exit(f"{i}: --date {day} is " + (f"after today ({today})" if day > today else
+                         f"before its {'draw' if drawn else 'Baseline-from'} ({floor})") + ": give the day the sample "
+                         "was actually done (it may be later than the booking it was drawn for)")
+        if samples and (len(args.evidence.split()) < 3 or re.search(
+                r"(?i)\b(?:not|never|un)[ -]?(?:attempted|done|started|run)\b|\bskipped\b|\bno (?:answers?|attempt)\b",
+                args.evidence)):
+            sys.exit(f"--evidence \"{args.evidence}\" does not show an attempted sample: only a sample the owner "
+                     "attempted is recorded; one that did not run stays missing (or is redrawn with --repick)")
         lines = cov["text"].split("\n")
         for i in dict.fromkeys(args.done or []):
             r = by_id[i]
@@ -1800,8 +2552,19 @@ def cmd_coverage(st: State, args, today: dt.date) -> None:
             cells[4], cells[5] = f" {day.isoformat()} ", f" {r['n'] + 1} "
             lines[r["lineno"] - 1] = "|".join(cells)
         text = "\n".join(lines)
-        if args.done is not None:
-            text = _cov_set_head(text, "Updated", day.isoformat())
+        if samples:  # the evidence sits in the ledger, under its own heading (pilot design: no new ledger)
+            add = "".join(f"- {day.isoformat()} `{i}`: {' '.join(args.evidence.split())}\n" for i in samples)
+            m = re.search(r"(?m)^## Baseline samples[^\n]*\n", text)
+            if m:
+                nxt = re.search(r"(?m)^## ", text[m.end():])
+                at_ = m.end() + nxt.start() if nxt else len(text)
+                body = text[m.end():at_].rstrip("\n")
+                gap = "\n" if body and not body.splitlines()[-1].lstrip().startswith("- ") else ""  # after prose
+                text = text[:m.end()] + (body + "\n" + gap if body else "") + add + ("\n" if nxt else "") + text[at_:]
+            else:
+                text = text.rstrip("\n") + "\n\n## Baseline samples\n\n" + add
+        if args.done is not None:  # never backdated: a later --done for an earlier day keeps the later date
+            text = _cov_set_head(text, "Updated", max(day, cov["updated"] or day).isoformat())
         if args.theme:
             text = _cov_set_head(text, "Theme", args.theme)
             text = _cov_set_head(text, "Theme-started", day.isoformat())
@@ -1850,9 +2613,10 @@ def selftest_coverage(p: argparse.ArgumentParser) -> None:
         run("topic", "new", "dutch", "--type", "practical", "--goal", "g")
         d = st.topics_dir / "dutch"
         run("review", "add", "--topic", "dutch", "--prompt", "Complete the gap: c", "--criterion", "c")  # due 11-11
-        write_text(d / "page" / "dutch.html", '<textarea data-q="Q1"></textarea> r001')
-        base = ("# key\n## Plan\n- r001 on the page\n## Likely mistakes\n- x\n## Exit\nq\n## 10-minute version\nr001\n"
-                "Format: situation\n")
+        write_text(d / "page" / "dutch.html", '<textarea data-q="Q1" data-no-hint></textarea>'
+                   '<textarea data-q="Review r001" data-no-hint></textarea>')
+        base = ("# key\nReviews: r001\n## Plan\n- r001 on the page\n## Likely mistakes\n- x\n## Exit\nq\n"
+                "## 10-minute version\nr001\nFormat: situation\n")
         key = d / "prep" / "2026-11-12.tutor-only.md"
         write_text(d / "log.md", "# dutch\n## Sessions\n### 2026-11-08 (session 1)\nx\n### 2026-11-08 evening (session 2)\nx\n"
                                  "### 2026-11-10 evening (session 3)\nx\n")
@@ -1979,7 +2743,10 @@ def selftest_coverage(p: argparse.ArgumentParser) -> None:
 #   2: prep-check + functional page checks + independent reader on the page as it stands + key comparison
 #   3: as 2, plus per answer box the reader's DECODE / EFFORT lines (no box whose work is decoding), a Checks: line per
 #      key section, and a reader calibrated on the must-flag fixtures with its prompt as it stands (2026-11-15)
-GATE_VERSION = 3
+#   4: as 3, plus the key's review selection checked against the queue on the run date (each selected item a box
+#      of its own) and, where the key's DESIGN cites a log entry for KNOWN, the key comparison's KNOWN-CHECK
+#      (pilot design, 2026-12-12)
+GATE_VERSION = 4
 
 
 # Independent reader (owner, 2026-11-14: "before you present questions and material, have a cold, very critical
@@ -2036,6 +2803,26 @@ def test_student_findings(st: State, slug: str, day: dt.date, page_path: Path) -
     if match == "post-cap":
         out.append(("WARN", f"the page was edited after the capped round {last['rounds']} and not re-read "
                             f"(EDITED-AFTER-CAP in {report.name}): tell the owner each edit in a line when presenting"))
+        # f150 (owner, 2026-12-10: a check-in reworded after the cap was "very strangely formulated"): a question
+        # whose wording no reader has read does not reach the owner, cap or no cap.
+        unread = ts.unread_stems(last, str(page_path))
+        if unread:
+            out.append(("FAIL", f"{len(unread)} question stem(s) were reworded after round {last['rounds']} and no "
+                                f"reader has read the new wording ({'; '.join(unread[:6])}): python {script} {page_path} "
+                                f"--out {report} " + " ".join(f'--stem "{q}"' for q in unread[:6])
+                                + " (one reader call, not a round), or cut the box and state its point"))
+        elif unread is None:
+            out.append(("WARN", f"round {last['rounds']} in {report.name} recorded no stem hashes (it predates them): "
+                                "a question reworded after it cannot be detected; read each changed stem with "
+                                "test_student.py --stem before the owner does"))
+        # f158: an edit to an explanation block can disclose or break an item further down whose own wording did
+        # not change, so the boxes after a changed block are listed for a re-read.
+        rr = ts.reread_boxes(last, str(page_path))
+        if rr and rr[1]:
+            out.append(("WARN", f"re-read: block(s) {', '.join(rr[0])} changed after round {last['rounds']}, and an "
+                                f"earlier edit can disclose or break a later item. Answer boxes after it not yet read "
+                                f"on the page as it stands: {'; '.join(rr[1][:10])}. python {script} {page_path} --out "
+                                f"{report} " + " ".join(f'--stem "{q}"' for q in rr[1][:10])))
     # An expert model answers a vague or trivial question without noticing. Whether this reader notices is measured
     # on the must-flag fixtures (material the owner rejected), with its prompt as it stands.
     cal_ok, cal_line = ts.calibration_status(last.get("model") or "astra")
@@ -2043,13 +2830,67 @@ def test_student_findings(st: State, slug: str, day: dt.date, page_path: Path) -
         out.append(("FAIL", f"{cal_line}: {report.name} does not make the page 'prepared for owner use'"))
     elif "expect false blocks" in cal_line:
         out.append(("WARN", cal_line))
-    if last["blocking"] > last["overruled"]:
+    typed = bool(last.get("typed"))   # f158: findings typed DEMONSTRATED / OPINION; only a replayable one blocks
+    if typed and last.get("questions_missing"):
+        out.append(("FAIL", f"the reader did not answer {'; '.join(last['questions_missing'])} in {report.name} (the "
+                            "first unsupported given, a demonstrated shortcut, the weakest part: findings or 'none "
+                            "found' each): run another round"))
+    if typed and last["blocking"] > last["overruled"]:
+        out.append(("FAIL", f"test student: {last['blocking']} demonstrated finding(s), {last['overruled']} overruled "
+                            f"({report.name}). Replay each from its REPLAY line first. One that reproduces is repaired "
+                            "(a page change needs a new round); one that does not gets 'OVERRULED <where>: <why the "
+                            "demonstration fails>' under the last round. The "
+                            f"{last.get('opinions', 0)} opinion finding(s) are weighed and do not block"))
+    elif typed and last.get("opinions"):
+        out.append(("WARN", f"test student: {last['opinions']} opinion finding(s) in {report.name} (a part to remove, "
+                            "padding, level): weigh them; they do not block"))
+    if not typed and last["blocking"] > last["overruled"]:
         out.append(("FAIL", f"test student: {last['blocking']} blocking objection(s), {last['overruled']} overruled "
                             f"({report.name}). Fix them and run another round, or write one 'OVERRULED <where>: <reason>' "
                             "line per rejected objection under the last round"))
     elif last["overruled"]:
         out.append(("WARN", f"test student: {last['overruled']} blocking objection(s) overruled in {report.name}: tell "
                             "the owner each one in a line when presenting the page"))
+    # f155 (owner, 2026-12-10: "part 4 looks completely random and out of nowhere - not clear what point you're
+    # trying to make"): every part opens by saying what it settles, and holds nothing that does not serve that.
+    if content["explain"] and not typed:   # a typed round asks for the weakest whole part instead (an opinion)
+        if last.get("purpose_none") is None:
+            out.append(("WARN", f"the last round in {report.name} has no PURPOSE lines (it predates them): no reader "
+                                "has said what question each part answers. Check each part's opening against "
+                                "authoring.md (what is in hand, what the part settles) before the owner does"))
+        else:
+            flagged = len(last["purpose_none"]) + len(last["off_topic"])
+            if flagged > last["part_overruled"]:
+                what = ([f"{lab}: no stated question" for lab, _ in last["purpose_none"]]
+                        + [f"{lab}: off-topic: {v[:70]}" for lab, v in last["off_topic"]])
+                out.append(("FAIL", f"test student: {len(last['purpose_none'])} part(s) open without saying what they "
+                                    f"settle, {len(last['off_topic'])} piece(s) of content off their part's question, "
+                                    f"{last['part_overruled']} overruled ({'; '.join(what[:5])}; {report.name}). Open "
+                                    "the part with what is in hand and the question it answers; cut what does not "
+                                    "serve it or fold it away after the exercises (a page change needs a new round). "
+                                    "Or write one 'PART-OVERRULED <part>: <reason>' line each"))
+            elif last["part_overruled"]:
+                out.append(("WARN", f"test student: {last['part_overruled']} part verdict(s) overruled in "
+                                    f"{report.name}: tell the owner each one in a line when presenting the page"))
+    # f159 (owner, 2026-12-10: "have a critical student agent review the adequacy"): the reader has passed every
+    # open box's hints as they stand; none gives the answer away, at least one helps, the last leaves a step.
+    tkey = find_key(st, slug, day)
+    if tkey is not None and tkey.exists():
+        bad = ts.hints_read_findings(str(page_path), str(tkey), report.read_text(encoding="utf-8"))
+        if bad:
+            out.append(("FAIL", f"hints ({tkey.name}): " + "; ".join(bad[:5]) + f". Run: python {script} {page_path} "
+                                f"--out {report} --hints --key {tkey} (it also writes the page's hints file)"))
+    # f156 (owner, 2026-12-10, after reading the book section a part was built on: "way better written and easier
+    # to understand", "something was lost in the translation"): a part whose key names its source passage is
+    # compared with it; nothing the passage says is dropped unexplained, and the part is not the harder read.
+    for kp in [k for k in (key, find_key(st, slug, day)) if k is not None and k.exists()]:
+        bad = ts.source_findings(ts.source_state(str(page_path), str(kp), report.read_text(encoding="utf-8")))
+        if bad:
+            out.append(("FAIL", f"source passage ({kp.name}): " + "; ".join(bad[:4]) + f". Run: python {script} "
+                                f"{page_path} --out {report} --source --key {kp}; then follow the passage's order, put "
+                                "back what was lost, or write 'LOST-EXPLAINED <block>: <reason>' under the comparison "
+                                "('HARDER-OVERRULED <block>: <what the extra difficulty buys this learner>' for a "
+                                "harder verdict you do not share)"))
     if not content["questions"]:
         return out
     # The stem carries its own givens: the reader lists, per answer box, what its answer needed from elsewhere.
@@ -2057,11 +2898,11 @@ def test_student_findings(st: State, slug: str, day: dt.date, page_path: Path) -
     have = {ts._key(x) for x in last["imported_labels"]}
     missing = [q for q in labels if ts._key(q) not in have]
     if last["imported"] is None:
-        out.append(("FAIL", f"the last round in {report.name} has no IMPORTED-GIVENS lines: the reader was not asked "
+        out.append(("FAIL", f"the last round in {report.name} has no GIVEN (or IMPORTED-GIVENS) lines: the reader was not asked "
                             "what each answer needs that its stem does not state (an initial state, a parameter, what "
                             f"is held fixed). Run another round: {how}"))
     elif missing:
-        out.append(("FAIL", f"the reader gave no IMPORTED-GIVENS line for {len(missing)} answer box(es) "
+        out.append(("FAIL", f"the reader gave no GIVEN (or IMPORTED-GIVENS) line for {len(missing)} answer box(es) "
                             f"({'; '.join(missing[:6])}) in {report.name}: run another round"))
     elif last["imported"] > last["imported_overruled"]:
         out.append(("FAIL", f"test student: {last['imported']} question(s) needed a value or condition their own stem "
@@ -2091,6 +2932,29 @@ def test_student_findings(st: State, slug: str, day: dt.date, page_path: Path) -
     elif last["decode_overruled"]:
         out.append(("WARN", f"test student: {last['decode_overruled']} decoding verdict(s) overruled in "
                             f"{report.name}: tell the owner each one in a line when presenting the page"))
+    # f153 (owner, 2026-12-10: "not sure what i'm supposed to take out of Q3 other than do arithmetic"; "conceptual
+    # qns are better"): a box whose answering is mostly calculation fails unless the key says the calculation is
+    # the thing to learn.
+    if last.get("arith") is None:
+        out.append(("WARN", f"the last round in {report.name} has no ARITHMETIC lines (it predates them): no reader "
+                            "has said whether a box is mostly calculation. Read each box against authoring.md "
+                            "(conceptual by default), or run the single-stem read (--stem), which reports it"))
+    else:
+        ahave = {ts._key(x) for x in last["arith_labels"]}
+        amissing = [q for q in labels if ts._key(q) not in ahave]
+        ablocked = ts.arithmetic_blocked(last["arith"], key.read_text(encoding="utf-8") if key.exists() else "")
+        if amissing:
+            out.append(("FAIL", f"the reader gave no ARITHMETIC line for {len(amissing)} answer box(es) "
+                                f"({'; '.join(amissing[:6])}) in {report.name}: run another round"))
+        elif ablocked:
+            out.append(("FAIL", f"test student: answering {len(ablocked)} question(s) is mostly calculation "
+                                f"({'; '.join(f'{lab}: {v[:80]}' for lab, v in ablocked[:4])}; {report.name}). Ask for "
+                                "the idea instead (a page change needs a new round, or --stem after the cap), or, when "
+                                "the calculation is itself the thing to learn, say so in the box's Point line and "
+                                f"write 'CALCULATION-IS-THE-POINT <question>: <what is practised>' in {key.name}"))
+        elif last["arith"]:
+            out.append(("WARN", f"test student: {len(last['arith'])} question(s) are mostly calculation and the key "
+                                f"marks the calculation as the point ({report.name}): tell the owner in a line"))
     compare = f"python {script} {page_path} --out {report} --key {key} --compare"
     lacking = ts.key_form(key.read_text(encoding="utf-8")) if key.exists() else []
     if lacking:
@@ -2113,6 +2977,26 @@ def test_student_findings(st: State, slug: str, day: dt.date, page_path: Path) -
     elif last["key_overruled"]:
         out.append(("WARN", f"key comparison: {last['key_overruled']} BLOCKED question(s) overruled in {report.name}: "
                             "tell the owner each one in a line"))
+    # Pilot design, 2026-12-12: the prerequisite the page builds on is what the owner did unaided, not what the tutor
+    # supplied. Where the key's DESIGN KNOWN line quotes the log, the key comparison sees the same claim beside one
+    # minimal evidence line (the excerpt's `## KNOWN` section) and answers one KNOWN-CHECK. No extra reader call, no
+    # overrule: an unsupported claim is narrowed, or its step supplied on the page.
+    dsg = ts.design(tkey.read_text(encoding="utf-8")) if tkey is not None and tkey.exists() else None
+    log_p = st.topics_dir / slug / "log.md"
+    log_text = log_p.read_text(encoding="utf-8") if log_p.exists() else ""
+    if dsg and dsg.get("known") and ts.known_cite(dsg["known"], log_text) is not None:
+        bad = ts.known_excerpt_findings(key.read_text(encoding="utf-8") if key.exists() else "", dsg["known"], log_text)
+        if bad:
+            out += [("FAIL", f"KNOWN ({key.name}): {b}") for b in bad[:4]]
+            out.append(("INFO", f"then: {compare}"))
+        elif last["key_hash"] == ts.key_hash(str(key)):
+            verdict, why = ts.known_verdict(last.get("known_checks") or [])
+            if verdict is None:
+                out.append(("FAIL", f"the key comparison in {report.name}: {why} for the KNOWN claim: {compare}"))
+            elif verdict == "UNSUPPORTED":
+                out.append(("FAIL", f"KNOWN-CHECK UNSUPPORTED ({report.name}): {why[:160]}. Supply that step on the "
+                                    "page when it is incidental, or make it the problem when it is central (a page "
+                                    "change needs a new round), and narrow the KNOWN claim to what the owner did unaided"))
     return out
 
 
@@ -2140,18 +3024,24 @@ def tail(text: str, n: int = 4) -> str:
     return " | ".join(hits[-n:])[:600]
 
 
-def ready_findings(st: State, slug: str, day: dt.date, page: str | None = None) -> tuple[list[tuple[str, str]], Path | None]:
+def ready_findings(st: State, slug: str, day: dt.date, page: str | None = None,
+                   run_day: dt.date | None = None) -> tuple[list[tuple[str, str]], Path | None]:
     """The readiness gate, for every topic type: prep-check; the page's functional checks (check_page.py, which
     includes the explanation markup, and a headless render that every answer box got its Submit and shows a
     verdict); the independent reader's last round on the page as it stands; its key comparison. Passing means
     "prepared for owner use". It never means the owner accepted anything."""
-    out, _, page_path = prep_findings(st, slug, day, page)
+    out, _, page_path = prep_findings(st, slug, day, page, run_day)
     if page_path and page_path.exists():
         out += test_student_findings(st, slug, day, page_path)
     if RUN_PAGE_SCRIPTS and page_path and page_path.exists():
         code, text = run_script("check_page.py", str(page_path))
         if code != 0:
             out.append(("FAIL", f"check_page.py: {tail(text) if code is not None else text}"))
+        # f157 (owner, 2026-12-10: "the 'you may choose' etc should come after the ask"): check_page only warns
+        # (practice-log boxes are not questions), so the warning is carried to the gate's output here.
+        for ln in (text or "").splitlines():
+            if ln.startswith("WARN") and "opens with setup" in ln:
+                out.append(("WARN", "check_page.py: " + ln[5:].strip()))
         code, text = run_script("render_check.py", str(page_path))
         if code != 0:
             out.append(("FAIL", f"render_check.py: {tail(text) if code is not None else text}"))
@@ -2174,12 +3064,14 @@ def print_findings(title: str, out: list[tuple[str, str]]) -> int:
 
 def cmd_check(st: State, args, today: dt.date) -> None:
     day = parse_day(args.date, today)
+    run = parse_day(args.run_date, today) if args.run_date else None
+    at_ = f" (run {run})" if run and run != day else ""
     if args.cmd == "prep-check":
-        out, key, page = prep_findings(st, args.slug, day, args.page)
-        fails = print_findings(f"prep-check {args.slug} {day}: key {key or '-'}; page {page or '-'}", out)
+        out, key, page = prep_findings(st, args.slug, day, args.page, run)
+        fails = print_findings(f"prep-check {args.slug} {day}{at_}: key {key or '-'}; page {page or '-'}", out)
     else:
-        out, page = ready_findings(st, args.slug, day, args.page)
-        fails = print_findings(f"ready-check {args.slug} {day}: page {page or '-'}", out)
+        out, page = ready_findings(st, args.slug, day, args.page, run)
+        fails = print_findings(f"ready-check {args.slug} {day}{at_}: page {page or '-'}", out)
     q = fb_queue(read_jsonl(st.feedback_path), today)
     if q["overdue"]:  # a warning, never a FAIL: draining the lane must not block the owner's learning (f090)
         print(f"WARN  {len(q['overdue'])} feedback row(s) open > {OPEN_DUE_DAYS} d ({' '.join(q['overdue'])}): "
@@ -2343,10 +3235,13 @@ def cmd_cal(st: State, args) -> None:
 # are in front of the tutor, not buried in SKILL.md. Scope: "all", a topic type, or "slug:<slug>". Ids are in
 # feedback.jsonl; the ledger is references/recurring-feedback.md.
 SESSION_CHECKLIST = [
-    ("all", "Page sessions, before the first question: ready-check passed, page republished (auto-replies armed); every answer, due reviews too, goes in a page box (f047, f056)"),
-    ("all", "No session starts on material that has not passed the current gate (a page, or a source-based "
-            "session's brief): say so and offer what is prepared instead. A page that fails in front of the owner "
-            "twice ends the session on that page"),
+    ("all", "Page sessions, before the first question: ready-check passed, page republished (auto-replies armed), "
+            "`prep-check <slug> <booked date> --run-date today` clean (the selected reviews against today's queue); "
+            "every answer, selected reviews too, goes in a page box; unselected items keep their dates (f047, f056)"),
+    ("all", "No session starts on material that has not passed the current gate: say so and offer what is prepared "
+            "instead. A page that fails in front of the owner twice ends the session on that page. A delivery "
+            "failure: the pretested alternative page, else pause that exercise or offer another prepared one; a "
+            "missed feedback or recording is no evidence against the owner"),
     ("concept", "A module built from the source, on a page (f103): notes, rendered formulas, labelled figures, "
                 "answer boxes; the source supplies content and is linked per section; no brief-and-questions in "
                 "chat. The lab result only after the prediction. After a correction in a slot: switch to a "
@@ -2358,6 +3253,12 @@ SESSION_CHECKLIST = [
     ("all", "Open with where-we-stopped from log.md; a bare file:/// URI (+ PDF pages) whenever a step sends the owner to a source (f004, f026, f039)"),
     ("all", "On every owner message: read the page threads first, record graded items, name the next box (f053)"),
     ("all", "Submit fork: thread reply + card update (if_version) + review grade; on each artifact-auto-react notice read all threads + items, fill gaps, no second reply; stay idle in drills (f061)"),
+    ("all", "Grades: the first unaided attempt only, once per item and day (a resubmit is not a first attempt; "
+            "learn.py refuses a second grade); a hint asked before attempting is help (again); answer shown on the "
+            "page, target avoided, broken prompt, failed delivery or unknown help: `review ungraded ID --why`, the "
+            "date stays; a wrong grade: `review result ID <grade> --correct \"why\"`"),
+    ("all", "Close: one line per consequential decision in log.md, linked to the answer (who supplied the decisive "
+            "step, what stays open); no recap, no process review; friction is logged silently"),
     ("all", "Example or why-it-matters first, in chat too; every step kept, no factoid lists (f041, f042, f057, f058)"),
     ("all", "Explanations: figures, displayed formulas and worked examples prepared in advance where the mechanism "
             "needs them; notes, not essays; a figure that answers a question stays held until the answer is in "
@@ -2373,16 +3274,18 @@ SESSION_CHECKLIST = [
     ("all", "Slot time is for learning: chat carries only the question, the verdict and the explanation asked for; "
             "lane work is silent, one summary at the close (f025, f056, f090)"),
     ("all", "Owner feedback: feedback add --rule <slug>; a REPEAT gets a check, not prose (f005, f050, f059). "
-            "A change leaves the row awaiting the owner; only their words close it (feedback accept --quote)"),
-    ("all", "Feedback drain (f102): prep works `feedback triage` (overdue = open > 3 d); the close asks one batched "
-            "`feedback confirm --topic <slug>` line for changes this session used, after the learning"),
+            "A change leaves the row awaiting the owner; only their words accept it (feedback accept --quote); "
+            "unspoken it is held after 2 sessions on a topic of the same type without a repeat. An owner row names the gate it got past (--escaped)"),
+    ("all", "Feedback drain (f102): prep works `feedback triage` (overdue = open > 3 d); at the close ask once about "
+            "one specific change, only when this session used it and its effect is uncertain; silence is not "
+            "acceptance"),
     ("all", "A lane fix goes into the shared skill for every topic type and is checked against two topics of "
             "different type; never a patch for the page that exposed it"),
     ("all", "Prediction boxes get an acknowledgement only; their verdicts come after the measured result is posted, never before (f072)"),
-    ("slug:dutch", "Due word (vocab) items first, missed ones before the others, with the due patterns at most about "
-                   "a third of the session (the rest: last batch, open, optional, same due date); every word the "
-                   "owner didn't know this session -> "
-                   "unknowns.md row + its own vocab review item, id in the review column (f100)"),
+    ("slug:dutch", "Reviews: at most 9 min of an ordinary 30-min session (ledger Review-minutes; `review list --due "
+                   "--budget`): due words first, missed ones first on a tie, space kept for the oldest pattern; the "
+                   "rest keep their dates; every word the owner didn't know -> unknowns.md row + its own vocab item, "
+                   "one word per item (f100)"),
     ("slug:dutch", "Correction: hint -> owner fixes -> corrected sentence (changes bold) + why + quick check; A2 task prompts, no whole-prompt translation (f019-f021, f029, f031)"),
     ("slug:dutch", "Coverage ledger (coverage.md): the main activity is drawn by lot (`learn.py coverage dutch --pick`), "
                    "never chosen by the tutor from the last remark or the last error; words, text and task come from "
@@ -2409,20 +3312,21 @@ def cmd_status(st: State, args, now: dt.datetime) -> None:
     if not topics:
         print("no topics yet")
     shown = []
+    focus = st.topic_focus()
     for slug, m in topics.items():
         if m["status"] != "active" or (args.topic and slug != args.topic):
             continue
         shown.append(slug)
         mine = [r for r in due if r["topic"] == slug]
         print(f"\n## {slug} [{m['type']}] {m['goal']}")
+        if slug in focus:
+            print(f"  Focus (profile.md) - {focus[slug]}")
         rows = booked(st, m)
         if not rows:
             print("next session: not booked")
         for ns in rows:
             when = ns.get("at") or ns.get("slot") or "evening"
-            source = session_mode(m, ns) == "source"
-            print(f"session: {ns['date']} {when} {ns['minutes']} min{' [source-based, no page]' if source else ''}"
-                  f" - {ns['task']}")
+            print(f"session: {ns['date']} {when} {ns['minutes']} min - {ns['task']}")
             prep = ns.get("prep") or {"status": "pending", "note": ""}
             flag = {"pending": "  <- prepare before the slot", "blocked": "  <- owner action needed"}.get(prep["status"], "")
             gate = f" [{prep['gate']}]" if prep.get("gate") else (" [gate not run]" if prep["status"] == "ready" else "")
@@ -2432,15 +3336,21 @@ def cmd_status(st: State, args, now: dt.datetime) -> None:
                          else "prepared for owner use (not owner-accepted)")
             print(f"  prep: {label}{gate}{' - ' + prep['note'] if prep['note'] else ''}{flag}")
             if old_gate(prep):
-                print(f"  NOT PREPARED under the current gate (version {GATE_VERSION}: "
-                      f"{'brief and key checks' if source else 'independent reader + key comparison'}): run `learn.py ready-check {slug} --date {ns['date']}`, do what it lists, then "
-                      f"`learn.py topic prep {slug} --status ready --date {ns['date']}`")
+                print(f"  NOT PREPARED under the current gate (version {GATE_VERSION}: independent reader + key "
+                      f"comparison + review selection): run `learn.py ready-check {slug} --date {ns['date']}`, do what "
+                      f"it lists, then `learn.py topic prep {slug} --status ready --date {ns['date']}`")
             # Every booked session, whatever its date: a booking is material waiting for the owner to start, and its
             # date is bookkeeping (f070). Until 2026-11-22 only sessions dated today or later were rechecked, so a
             # session booked for a past day kept reading "prepared" after its log or reviews had moved on (found in
             # the lane review of that day: stateful-nets 2026-11-17 and dutch 2026-11-20 both failed prep-check
             # while status showed them as prepared).
-            found, _, _ = prep_findings(st, slug, dt.date.fromisoformat(ns["date"]))
+            # A booking whose date has come is checked against today's queue: it runs today, not on its date (pilot
+            # design, 2026-12-12: a stale booking must not carry a selection made for another day).
+            bday = dt.date.fromisoformat(ns["date"])
+            run = today if bday <= today else None
+            if bday < today:
+                print(f"  stale booking: prepared for {bday}; its reviews are checked against the queue on {today}")
+            found, _, _ = prep_findings(st, slug, bday, run_day=run)
             fails = [msg for level, msg in found if level == "FAIL"]
             if fails and prep["status"] == "ready" and not old_gate(prep):
                 print(f"  NOT PREPARED as it stands: prep-check now fails on the key or page (the gate passed "
@@ -2449,6 +3359,11 @@ def cmd_status(st: State, args, now: dt.datetime) -> None:
                   + f"  (full gate: learn.py ready-check {slug} --date {ns['date']})")
         for line in coverage_lines(st, slug, today):
             print(line)
+        if mine:
+            words = sum(1 for r in mine if r.get("kind") == "vocab")
+            print(f"  queue: {len(mine)} due (oldest since {min(r['due'] for r in mine)}; {words} words, "
+                  f"{len(mine) - words} other; {sum(review_minutes(r) for r in mine):g} planned min): selection "
+                  f"`learn.py review list --due --topic {slug} --budget <min>`; unselected items keep their dates")
         for r in mine:
             print(f"  due {r['id']} (since {r['due']}): {r['prompt']}" + (f"  [{LEECH_NOTE}]" if r.get("leech") else ""))
         for r in reviews:
@@ -2456,11 +3371,16 @@ def cmd_status(st: State, args, now: dt.datetime) -> None:
                 print(f"  {LEECH_NOTE} - {r['id']} (due {r['due']}): {r['prompt']}")
         for r in reviews:
             if r["topic"] == slug and r["due"] and (dt.date.fromisoformat(r["due"]) - last_check(r)).days < MIN_GAP_DAYS:
-                print(f"  too soon: {r['id']} due {r['due']}, last checked {last_check(r)} -> learn.py review defer {r['id']}")
+                print(f"  too soon: {r['id']} due {r['due']}, last checked {last_check(r)}: not selected before "
+                      f"{last_check(r) + dt.timedelta(days=MIN_GAP_DAYS)}; it keeps its date")
     paused = [s for s, m in topics.items() if m["status"] != "active"]
     if paused:
         print(f"\ninactive: {', '.join(paused)}")
     allfb = read_jsonl(st.feedback_path)
+    before_ = json.dumps(allfb, sort_keys=True)
+    newly_held, hold_broken = fb_sweep_held(allfb, all_session_dates(st), today)
+    if json.dumps(allfb, sort_keys=True) != before_:
+        write_jsonl(st.feedback_path, allfb)
     fb = [r for r in allfb if r["status"] in OPEN_STATES]
     reopened = sum(1 for r in fb if r["status"] == "reopened")
     q = fb_queue(allfb, today)
@@ -2473,16 +3393,20 @@ def cmd_status(st: State, args, now: dt.datetime) -> None:
         print(f"handed off to other lanes: {len(q['handedOff'])} ({' '.join(q['handedOff'])})")
     waiting = [r for r in allfb if r["status"] == "awaiting-owner"]
     print(f"feedback changed and awaiting the owner: {len(waiting)}"
-          + (f" ({' '.join(r['id'] for r in waiting[-12:])}): closed only by the owner's words "
-             "(feedback accept ID --quote), never on their behalf" if waiting else ""))
+          + (f" ({' '.join(r['id'] for r in waiting[-12:])}): accepted only by the owner's words "
+             "(feedback accept ID --quote), never on their behalf" if waiting else "")
+          + f"; held after {HOLD_AFTER_SESSIONS} same-type sessions without a repeat: {q['held']}"
+          + (f" (+{len(newly_held)} now)" if newly_held else "")
+          + (f"; no longer held, the rule came back: {' '.join(hold_broken)}" if hold_broken else ""))
     if q["awaitingStale"]:
         print(f"  {len(q['awaitingStale'])} waited > {ASK_AFTER_DAYS} d: ask at this session's close "
               "(learn.py feedback confirm), one batched question")
     if CALENDAR_ON:
         pending = diff_plan(st, build_plan(st, now, 7), now)
         print(f"calendar: {'in sync' if not pending else f'{len(pending)} pending change(s) - run plan and apply'}")
-    if due:
-        print(f"\nshort version: {', '.join(r['id'] for r in due[:3])}")
+    ready_ = [r for r in due if (today - last_check(r)).days >= MIN_GAP_DAYS]
+    if ready_:
+        print(f"\nshort version: {', '.join(r['id'] for r in ready_[:3])}")
     if shown:
         print("\n## session-start checklist (judgement rules; checked ones are in ready-check)")
         for text in checklist_for("", {"type": "all"}):
@@ -2553,7 +3477,7 @@ def selftest() -> None:
         assert acts[0]["event_id"] == "evt-tabpfn:2026-10-30"
         rows = read_jsonl(st.reviews_path)
         assert "2026-11-05" <= rows[1]["due"] <= "2026-11-07" and rows[1]["reps"] == 1 and rows[1]["state"] == "review", rows[1]
-        run("review", "result", "r002", "fail")
+        run("review", "result", "r002", "fail", "--correct", "selftest: the pass came after a cue")
         assert read_jsonl(st.reviews_path)[1]["due"] == "2026-11-01"  # MIN_GAP_DAYS: never the next day
         run("topic", "next", "tabpfn", "--date", "2026-10-31", "--minutes", "45", "--task", "pass 1", "--at", "07:45")
         sat = [e for e in build_plan(st, now, 7) if e["key"] == "tabpfn:2026-10-31"][0]
@@ -2572,13 +3496,14 @@ def selftest() -> None:
         run("topic", "set", "tabpfn", "--status", "paused")
         assert all(a["action"] == "delete" for a in diff_plan(st, build_plan(st, now, 7), now))
         run("feedback", "add", "too many traps", "--source", "owner")
-        run("feedback", "resolve", "f001", "--change", "cap at one")
+        run("feedback", "resolve", "f001", "--change", "cap at one", "--escaped", "none: no gate counts traps")
         assert read_jsonl(st.feedback_path)[0]["status"] == "awaiting-owner"
     selftest_vocab(p)
     selftest_fsrs(p)
     selftest_feedback(p)
+    selftest_focus(p)
     selftest_gate(p)
-    selftest_source(p)
+    selftest_pilot(p)
     selftest_coverage(p)
     selftest_docs()
     print("selftest ok")
@@ -2621,6 +3546,33 @@ def _capture(st: State, p: argparse.ArgumentParser, now: dt.datetime, *argv) -> 
     return code, out.getvalue()
 
 
+def selftest_focus(p: argparse.ArgumentParser) -> None:
+    """f171. A new recommendation must pick up a correction without copying it to the syllabus."""
+    with tempfile.TemporaryDirectory() as tmp:
+        st = State(Path(tmp))
+        now = dt.datetime(2026, 12, 13)
+        def run(*argv):
+            code, out = _capture(st, p, now, *argv)
+            assert code == 0, out
+            return out
+
+        run("init")
+        run("topic", "new", "a", "--type", "practical", "--goal", "ear training")
+        run("topic", "new", "a-b", "--type", "concept", "--goal", "waves")
+        assert "Focus (profile.md)" not in run("status")
+        profile = st.home / "profile.md"
+        write_text(profile, "**Focus (a)** Tune intervals\n**Focus (a-b)** Compare spectra\nPrivate notes\n")
+        for cmd in (("status",), ("topic", "list")):
+            out = run(*cmd)
+            assert "Tune intervals" in out and "Compare spectra" in out and "Private notes" not in out, out
+        out = run("status", "--topic", "a")
+        assert "Tune intervals" in out and "Compare spectra" not in out, out
+        write_text(profile, "**Focus (a-b)** Detect harmonics\n")
+        out = run("status", "--topic", "a-b")
+        assert "Detect harmonics" in out and "Compare spectra" not in out and "waves" in out, out
+        assert "Focus (profile.md)" not in run("status", "--topic", "a")
+
+
 def selftest_feedback(p: argparse.ArgumentParser) -> None:
     """Repeat detector (owner, 2026-11-09): a repeat is flagged on add and can't be resolved with prose alone."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -2649,11 +3601,20 @@ def selftest_feedback(p: argparse.ArgumentParser) -> None:
         assert code != 0 and "does not exist" in out, out
         code, out = run("feedback", "resolve", "f004", "--change", "x", "--check", "a sentence without a script")
         assert code != 0, out
+        # D1 (f151): a row that reached the owner names the gate it got past, and the change names that gate.
+        code, out = run("feedback", "resolve", "f004", "--change", "x", "--check", "learn.py ready-check (render_check.py)")
+        assert code != 0 and "which gate it got past" in out and read_jsonl(st.feedback_path)[3]["status"] == "open", out
+        code, out = run("feedback", "tag", "f004", "--escaped", "render check on the published page")
+        assert code == 0 and read_jsonl(st.feedback_path)[3]["escaped"] == "render check on the published page", out
+        code, out = run("feedback", "resolve", "f004", "--change", "x", "--check", "learn.py prep-check")
+        assert code != 0 and "does not mention that gate" in out, out
         code, out = run("feedback", "resolve", "f004", "--change", "x", "--check", "learn.py ready-check (render_check.py)")
         assert code == 0 and read_jsonl(st.feedback_path)[3]["check"].startswith("learn.py"), out
-        code, out = run("feedback", "resolve", "f002", "--change", "x", "--no-check-possible", "tone; on the checklist")
+        code, out = run("feedback", "resolve", "f002", "--change", "x", "--no-check-possible", "tone; on the checklist",
+                        "--escaped", "none: nothing reads tone")
         assert code == 0 and read_jsonl(st.feedback_path)[1]["no_check_possible"], out
-        code, out = run("feedback", "resolve", "f005", "--change", "booked twice")  # not a repeat: prose is fine
+        code, out = run("feedback", "resolve", "f005", "--change", "booked twice",  # not a repeat: prose is fine
+                        "--escaped", "none: bookings are not checked")
         assert code == 0, out
         # Tagging later links a row to the earliest row of its rule.
         code, out = run("feedback", "tag", "f005", "--rule", "example-first")
@@ -2692,7 +3653,7 @@ def selftest_feedback(p: argparse.ArgumentParser) -> None:
         for text in ("Dated bookings are more trouble than help.", "Drill pages need a vocabulary deck.",
                      "Verdict text unreadable on the phone.", "Sources must be clickable in chat."):
             _capture(st, p, day0, "feedback", "add", text)
-        _capture(st, p, day0, "feedback", "resolve", "f003", "--change", "verdicts under the box")
+        _capture(st, p, day0, "feedback", "resolve", "f003", "--change", "verdicts under the box", "--escaped", "none: phone")
         _capture(st, p, later, "feedback", "add", "Fresh complaint from today.")
         code, out = _capture(st, p, later, "feedback", "queue", "--json")
         q = json.loads(out)
@@ -2707,13 +3668,117 @@ def selftest_feedback(p: argparse.ArgumentParser) -> None:
         assert "2 OVERDUE" in out and "handed off to other lanes: 1 (f001)" in out and "waited > 7 d" in out, out
         code, out = _capture(st, p, later, "feedback", "confirm")
         assert "1. f003" in out and "you said: Verdict text" in out and "changed:  verdicts under the box" in out, out
-        _capture(st, p, later, "feedback", "resolve", "f002", "--change", "deck")
+        _capture(st, p, later, "feedback", "resolve", "f002", "--change", "deck", "--escaped", "none: no deck gate")
         code, out = _capture(st, p, later, "feedback", "accept", "f002", "f004", "--quote", "x y")
         assert code != 0 and read_jsonl(st.feedback_path)[1]["status"] == "awaiting-owner", out  # all or nothing
         code, out = _capture(st, p, later, "feedback", "accept", "f002", "f003", "--quote", "both hold")
         rows = read_jsonl(st.feedback_path)
         assert code == 0 and rows[1]["status"] == rows[2]["status"] == "accepted", out
         assert rows[2]["accept_quote"] == "both hold", rows[2]
+    # Rows without times: the same day counts as after the change, except a row repaired in that day's batch.
+    a = {"id": "f001", "date": "2026-11-20", "changed": "2026-11-22", "rule": "x", "status": "awaiting-owner"}
+    b = {"id": "f002", "date": "2026-11-22", "rule": "x", "status": "open"}
+    assert fb_after_change(b, a) and not fb_after_change(a, b)
+    assert not fb_after_change(dict(b, changed="2026-11-22", status="awaiting-owner"), a)
+    assert fb_after_change(dict(b, date="2026-11-23", changed="2026-11-23"), a) and not fb_after_change(dict(b, date="2026-11-21"), a)
+    assert not fb_after_change(dict(b, at="2026-11-22T09:00:00"), dict(a, changed_at="2026-11-22T10:00:00"))
+    # f151, D2-D4: failed checks, the owner report, and rows held after sessions without a repeat.
+    with tempfile.TemporaryDirectory() as tmp:
+        st = State(Path(tmp))
+        at = lambda d, h=9: dt.datetime(2026, 12, d, h, 0)
+        _capture(st, p, at(1), "init")
+        log = st.topics_dir / "nets" / "log.md"
+        _capture(st, p, at(1), "feedback", "add", "The question could be read two ways.", "--rule", "question-standard",
+                 "--escaped", "reader round", "--topic", "nets")
+        code, out = _capture(st, p, at(1), "feedback", "resolve", "f001", "--change", "the reader round reports DECODE per box",
+                             "--check", "test_student.py (DECODE)")
+        assert code == 0 and read_jsonl(st.feedback_path)[0]["changed_at"].startswith("2026-12-01T09"), out
+        _capture(st, p, at(1), "feedback", "add", "Sources must open from chat.", "--rule", "clickable-sources")
+        _capture(st, p, at(1), "feedback", "resolve", "f002", "--change", "URIs in chat", "--escaped", "none: chat is unchecked")
+        _capture(st, p, at(1), "feedback", "add", "Untagged remark.", "--source", "tutor")
+        _capture(st, p, at(1), "feedback", "resolve", "f003", "--change", "noted")  # a tutor row needs no gate
+        # one session and a sitting after the change on the row's kind of topic, and three sessions of another
+        # kind: still awaiting (f158: a drill session does not exercise a rule for concept pages)
+        write_text(st.topics_dir / "nets" / "meta.json", json.dumps({"slug": "nets", "type": "concept", "status": "active", "goal": "", "created": "2026-12-01", "sessions": []}))
+        write_text(st.topics_dir / "drill" / "meta.json", json.dumps({"slug": "drill", "type": "practical", "status": "active", "goal": "", "created": "2026-12-01", "sessions": []}))
+        write_text(st.topics_dir / "drill" / "log.md", "# drill\n### 2026-12-02 (a)\nx\n### 2026-12-02 (b)\nx\n### 2026-12-03 (c)\nx\n")
+        write_text(log, "# nets\n### 2026-12-01 (session 1)\nx\n### 2026-12-02 (session 2)\nx\n"
+                        "### Session 3, sitting 1: 2026-12-03 (stopped early)\nx\n")
+        sd = all_session_dates(st)
+        assert len(sd) == 5 and len(sd.by_type["concept"]) == 2 and sd.topic_type == {"drill": "practical", "nets": "concept"}, sd.by_type
+        code, out = _capture(st, p, at(3), "feedback", "triage")
+        rows = read_jsonl(st.feedback_path)
+        # f001 is on the concept topic (1 session since); f002 and f003 name no topic: three practical sessions hold them
+        assert "held (2)" in out and [r["status"] for r in rows] == ["awaiting-owner", "held", "held"], (out, rows)
+        assert rows[1]["held_sessions"] == 3 and rows[1]["held_type"] == "", rows[1]
+        code, out = _capture(st, p, at(3), "feedback", "confirm")
+        assert "1. f001" in out and "2 sessions on a topic of the same type" in out, out
+        # a row held under the earlier rule (three sessions of any kind) that the rule as it stands does not hold
+        rows[0].update(status="held", held="2026-12-03", held_sessions=4)
+        write_jsonl(st.feedback_path, rows)
+        code, out = _capture(st, p, at(3), "feedback", "triage")
+        rows = read_jsonl(st.feedback_path)
+        assert "no longer held (1): fewer than 2 sessions on a topic of the row's type" in out and "f001" in out, out
+        assert rows[0]["status"] == "awaiting-owner" and rows[0]["hold_reviewed"][0]["why"].startswith("1 of 2 sessions on a concept"), rows[0]
+        write_text(log, log.read_text(encoding="utf-8") + "### 2026-12-04 (session 3)\nx\n")
+        code, out = _capture(st, p, at(4), "feedback", "triage")
+        rows = read_jsonl(st.feedback_path)
+        assert "held (1)" in out and [r["status"] for r in rows] == ["held"] * 3 and rows[0]["held_sessions"] == 2, (out, rows)
+        assert rows[0]["held_type"] == "concept", rows[0]
+        code, out = _capture(st, p, at(4), "feedback", "confirm")
+        assert "nothing awaiting the owner" in out, out
+        code, out = _capture(st, p, at(4), "status")
+        assert "awaiting the owner: 0" in out and "held after 2 same-type sessions without a repeat: 3" in out, out
+        code, out = _capture(st, p, at(4), "feedback", "queue", "--json")
+        assert json.loads(out)["held"] == 3 and json.loads(out)["awaiting"] == 0, out
+        # held is not accepted: only the owner's words accept, and they still can; a reopen works too
+        code, out = _capture(st, p, at(4), "feedback", "accept", "f002", "--quote", "links open now")
+        assert code == 0 and read_jsonl(st.feedback_path)[1]["status"] == "accepted", out
+        code, out = _capture(st, p, at(4), "feedback", "reopen", "f003", "--quote", "no")
+        assert code == 0 and read_jsonl(st.feedback_path)[2]["reopenings"][0]["was"] == "held", out
+        # the rule comes back: the held row is on watch again and its check has a miss
+        code, out = _capture(st, p, at(5), "feedback", "add", "Check-in 2 was very strangely formulated.",
+                             "--rule", "question-standard")
+        rows = read_jsonl(st.feedback_path)
+        assert "no longer held (the rule came back): f001" in out and rows[0]["status"] == "awaiting-owner", out
+        assert rows[0]["hold_broken"][0]["by"] == ["f004"] and "check of f001 did not catch f004" in out, out
+        assert "never been recorded catching anything" in out and "--replaces" in out and "--escaped" in out, out
+        code, out = _capture(st, p, at(5), "feedback", "confirm")
+        assert "1. f001" in out and "the rule came back since: f004" in out, out
+        code, out = _capture(st, p, at(5), "feedback", "rules")
+        assert "f001 caught 0 / got past 1  REPLACE" in out and "<- f004" in out, out
+        # a further check beside a failed one is refused: replace it, or say why it is not the one that failed
+        _capture(st, p, at(5), "feedback", "tag", "f004", "--escaped", "post-cap bind without a reader")
+        code, out = _capture(st, p, at(5), "feedback", "resolve", "f004", "--change", "the post-cap bind refuses an unread stem",
+                             "--check", "test_student.py (--stem)")
+        assert code != 0 and "--replaces" in out and "f001" in out and read_jsonl(st.feedback_path)[3]["status"] == "open", out
+        code, out = _capture(st, p, at(5), "feedback", "resolve", "f004", "--change", "the post-cap bind refuses an unread stem",
+                             "--check", "test_student.py (--stem)", "--replaces", "f009")
+        assert code != 0 and "not a row with a check" in out, out
+        code, out = _capture(st, p, at(5), "feedback", "caught", "f001", "--note", "round 2 on the nets page blocked Q3")
+        assert code == 0 and "1 so far" in out, out
+        code, out = _capture(st, p, at(5), "feedback", "rules")
+        assert "f001 caught 1 / got past 1:" in out and "REPLACE" not in out, out
+        code, out = _capture(st, p, at(5), "feedback", "resolve", "f004", "--change", "the post-cap bind refuses an unread stem",
+                             "--check", "test_student.py (--stem)")
+        assert code == 0, out  # the earlier check has caught something: nothing is flagged, so nothing to replace
+        rows = read_jsonl(st.feedback_path)
+        rows[0].pop("catches")
+        rows[3].update(status="open", change="")
+        rows[3].pop("check")
+        write_jsonl(st.feedback_path, rows)
+        code, out = _capture(st, p, at(5), "feedback", "resolve", "f004", "--change", "the post-cap bind refuses an unread stem",
+                             "--check", "test_student.py (--stem)", "--replaces", "f001")
+        rows = read_jsonl(st.feedback_path)
+        assert code == 0 and rows[0]["replaced_by"] == "f004" and rows[3]["replaces"] == ["f001"], out
+        code, out = _capture(st, p, at(5), "feedback", "rules")
+        assert "f001 caught" not in out and "f004 caught 0 / got past 0:" in out, out
+        # the owner's page
+        code, out = _capture(st, p, at(5), "feedback", "report")
+        page = (st.home / "feedback-report.html").read_text(encoding="utf-8")
+        assert code == 0 and "file:///" in out and "seen on nets" in page and "post-cap bind without a reader" in page, out
+        assert "question-standard" in page and "Held: changed, then 2 same-type sessions" in page and "<script" not in page, page[:300]
+        assert "links open now" in page and "Repeats after a check already existed (0)" in page, page[-600:]
 
 
 def selftest_gate(p: argparse.ArgumentParser) -> None:
@@ -2742,14 +3807,18 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
                 "--allow-soon", "selftest", at=dt.datetime(2026, 11, 11, 20))
             run("review", "add", "--topic", "pfn", "--prompt", "z", "--criterion", "c", "--due", "2026-11-20")
             write_text(d / "prep" / "2026-11-12.tutor-only.md",
-                       "# key\n## Plan\n- r001 cold, in chat\n- r003 later\n## Likely mistakes\n- x\n")
-            write_text(d / "page" / "pfn.html", '<textarea data-q="Q1"></textarea>')
+                       "# key\n## Plan\n- x\n## Likely mistakes\n- x\n")
+            write_text(d / "page" / "pfn.html", '<textarea data-q="Q1" data-no-hint></textarea> r001 r002')
+            code, out = run("prep-check", "pfn", "2026-11-12")
+            assert "key selects no reviews: add 'Reviews: <ids>'" in out and "the 2 due on 2026-11-12" in out, out
+            write_text(d / "prep" / "2026-11-12.tutor-only.md",
+                       "# key\nReviews: r001, r002\n## Plan\n- r001 cold, in chat\n- r003 later\n## Likely mistakes\n- x\n")
             code, out = run("prep-check", "pfn", "2026-11-12")
             assert "no glossary" in out and "10-minute version" in out and "file:///" in out, out
-            assert "r001 is routed to chat (key line 3)" in out, out
-            assert "r002 is due on 2026-11-12 but neither the page" in out, out
+            assert "r001 is routed to chat (key line 4)" in out, out
+            assert "r002 is selected but has no answer box of its own" in out, out  # its name in the page text is no box
             assert "r002 was last checked 2026-11-11, 1 day(s) before" in out, out
-            assert "WARN key line 4 names r003" in out, out
+            assert "WARN key line 5 names r003" in out, out
             assert "r001 was last checked" not in out, out
             # Defer the duplicate; it may not land before last check + MIN_GAP_DAYS.
             code, out = run("review", "defer", "r002", "--to", "2026-11-12")
@@ -2757,11 +3826,11 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
             code, out = run("review", "defer", "r002")
             assert code == 0 and "2026-11-13" in out, out
             write_text(d / "prep" / "2026-11-12.tutor-only.md",
-                       "# key\n## Plan\n- r001 on the page as its own box (no chat)\n- ~~r003 in chat~~\n"
+                       "# key\nReviews: none\n## Plan\n- r001 waits: it keeps its date\n- ~~r003 in chat~~\n"
                        "## Glossary\n- t\n## Likely mistakes\n- x\n## Exit\nq\n## 10-minute version\nr001 only\n"
                        "Paper: file:///x/p.pdf pp. 1-3\n")
             code, out = run("prep-check", "pfn", "2026-11-12")
-            assert code == 0 and "OK" in out, out
+            assert code == 0 and "OK" in out and "1 due item(s) not selected keep their due dates" in out, out
             # Slot wording: a key must not tie the session to a time of day (f068).
             key = d / "prep" / "2026-11-12.tutor-only.md"
             good_key = key.read_text(encoding="utf-8")
@@ -2785,6 +3854,10 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
             assert code == 1 and "5 core page items for a 20-min run of 2026-11-13" in out and "f112" in out, out
             write_text(key, "# key (45 min)\n" + good_key + run_head + run_rows.replace("| task |", "| EXTRA (held): task |", 1))
             code, out = run("prep-check", "pfn", "2026-11-12")
+            assert code == 1 and "its run of 2026-11-13 selects no reviews" in out, out  # the old run's line is not its
+            write_text(key, "# key (45 min)\n" + good_key + run_head + "Reviews: none\n"
+                       + run_rows.replace("| task |", "| EXTRA (held): task |", 1))
+            code, out = run("prep-check", "pfn", "2026-11-12")
             assert code == 0, out
             write_text(key, "# key (45 min)\n" + good_key + run_head + "Words first, then the article.\n")
             code, out = run("prep-check", "pfn", "2026-11-12")
@@ -2796,7 +3869,7 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
             # don't count (2026-11-10: 14-15 boxes for 45 min passed vacuously).
             load_page = d / "page" / "pfn.html"
             page_was = load_page.read_text(encoding="utf-8")
-            box = lambda q: f'<div class="part"><textarea data-q="{q}"></textarea></div>\n'
+            box = lambda q: f'<div class="part"><textarea data-q="{q}" data-no-hint></textarea></div>\n'
             asks = '<div class="box ask"><textarea data-q="Ask: S1"></textarea></div>\n' * 3
             write_text(key, "# key (30 min)\n" + good_key)
             write_text(load_page, asks + "".join(box(f"Q{i}") for i in range(1, 8)))
@@ -2842,6 +3915,42 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
             write_text(ts_report, "# T\n\n" + three(f"\nEDITED-AFTER-CAP {fp()}: Q1 stem fixed; re-audit CLEAR\n"))
             code, out = run("ready-check", "pfn", "--date", "2026-11-12")
             assert "page changed since the test student read it" not in out and "edited after the capped round 3" in out, out
+            assert "recorded no stem hashes" in out and "reworded after round 3" not in out, out
+            # f150: a stem reworded after the capped round fails until a stem read covers the new wording.
+            stem_now = ts.stem_hashes(str(page))
+            q1 = next(iter(stem_now))
+            hashed = lambda h: three().replace("page-hash: " + "0" * 16 + "\n", "page-hash: " + "0" * 16 + f"\nstem-hash {q1}: {h}\n")
+            write_text(ts_report, "# T\n\n" + hashed("f" * 16) + f"\nEDITED-AFTER-CAP {fp()}: Q1 stem fixed; re-audit CLEAR\n")
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert code == 1 and "reworded after round 3" in out and f'--stem "{q1}"' in out, out
+            write_text(ts_report, "# T\n\n" + hashed("f" * 16) + f"\nEDITED-AFTER-CAP {fp()}: Q1 stem fixed; re-audit CLEAR\n"
+                       f"\nSTEM-READ {q1} {stem_now[q1]}: CLEAR\n")
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert "reworded after round 3" not in out and "recorded no stem hashes" not in out, out
+            write_text(ts_report, "# T\n\n" + hashed(stem_now[q1]) + f"\nEDITED-AFTER-CAP {fp()}: E1 typo; re-audit CLEAR\n")
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert "reworded after round 3" not in out and "recorded no stem hashes" not in out, out
+            # f158: a block changed after the round: the answer boxes after it are listed for a re-read (WARN) until
+            # each has a stem read made on the page as it stands.
+            page_was = page.read_text(encoding="utf-8")
+            write_text(page, page_was.replace("<textarea", '<div class="box" data-explain="E1"><p>The gate keeps a fraction.</p></div><textarea', 1))
+            assert page.read_text(encoding="utf-8") != page_was
+            stem_now = ts.stem_hashes(str(page))
+            bh = ts.block_hashes(str(page))
+            b1 = next(iter(bh))
+            blocked_ = lambda h, extra="": ("# T\n\n" + hashed(stem_now[q1]).replace(
+                f"\nstem-hash {q1}:", f"\nblock-hash {b1}: {h}\nstem-hash {q1}:") + f"\nEDITED-AFTER-CAP {fp()}: {b1} reworded; re-audit CLEAR\n" + extra)
+            write_text(ts_report, blocked_(bh[b1]))
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert "re-read: block(s)" not in out, out
+            write_text(ts_report, blocked_("e" * 16))
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert f"WARN re-read: block(s) {b1} changed after round 3" in out and f'--stem "{q1}"' in out, out
+            write_text(ts_report, blocked_("e" * 16, "".join(f"STEM-READ-AT {q} {fp()}\n" for q in stem_now)))
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert "re-read: block(s)" not in out, out
+            write_text(page, page_was)
+            stem_now = ts.stem_hashes(str(page))
             # A reader that has not flagged the must-flag fixtures with its prompt as it stands certifies nothing.
             write_text(ts_report, round_(fp(), 0))
             code, out = run("ready-check", "pfn", "--date", "2026-11-12")
@@ -2878,10 +3987,10 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
             # The stem carries its own givens: a value the reader had to import fails, wherever else it is stated.
             write_text(ts_report, round_(fp(), 0, comp(kh, 0), imp=""))
             code, out = run("ready-check", "pfn", "--date", "2026-11-12")
-            assert code == 1 and "has no IMPORTED-GIVENS lines" in out, out
+            assert code == 1 and "has no GIVEN (or IMPORTED-GIVENS) lines" in out, out
             write_text(ts_report, round_(fp(), 0, comp(kh, 0), q="Q7"))
             code, out = run("ready-check", "pfn", "--date", "2026-11-12")
-            assert code == 1 and "no IMPORTED-GIVENS line for 1 answer box(es) (Q1)" in out, out
+            assert code == 1 and "no GIVEN (or IMPORTED-GIVENS) line for 1 answer box(es) (Q1)" in out, out
             write_text(ts_report, round_(fp(), 0, comp(kh, 0), imp="initial state h_0 (E1a's trace)"))
             code, out = run("ready-check", "pfn", "--date", "2026-11-12")
             assert code == 1 and "1 question(s) needed a value or condition their own stem does not state" in out, out
@@ -2908,6 +4017,155 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
             write_text(ts_report, round_(fp(), 0, comp(kh, 0)))
             code, out = run("ready-check", "pfn", "--date", "2026-11-12")
             assert code == 0 and "test student" not in out and "key comparison" not in out, out
+            # f153: a box whose answering is mostly calculation fails unless the key marks the calculation as the
+            # point; a round from before the ARITHMETIC line only warns.
+            assert "has no ARITHMETIC lines" in out, out
+            write_text(ts_report, round_(fp(), 0, "ARITHMETIC Q1: no\n" + comp(kh, 0)))
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert code == 0 and "ARITHMETIC" not in out and "mostly calculation" not in out, out
+            write_text(ts_report, round_(fp(), 0, "ARITHMETIC Q1: yes a 40th root, a logit, two linear equations\n" + comp(kh, 0)))
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert code == 1 and "answering 1 question(s) is mostly calculation" in out and "a 40th root" in out, out
+            key_was = rkey.read_text(encoding="utf-8")
+            write_text(rkey, key_was + "\nCALCULATION-IS-THE-POINT Q1: sizing a gate bias by hand\n")
+            write_text(ts_report, round_(fp(), 0, "ARITHMETIC Q1: yes a 40th root, a logit, two linear equations\n"
+                                         + comp(ts.key_hash(str(rkey)), 0)))
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert code == 0 and "the key marks the calculation as the point" in out, out
+            write_text(rkey, key_was)
+            # f155, f156: judged on a page that holds an explanation block (the page above holds only a question).
+            alt = d / "page" / "pfn-parts.html"
+            write_text(alt, '<section><h2>Part 1</h2><div class="box" data-explain="E1"><p>A gate.</p></div>'
+                            '<div class="box q"><textarea data-q="Q1"></textarea></div></section>')
+            afp, day_ = ts.fingerprint(str(alt)), dt.date(2026, 11, 12)
+            finds = lambda: " | ".join(f"{a_}: {b_}" for a_, b_ in test_student_findings(st, "pfn", day_, alt))
+            clean = "ARITHMETIC Q1: no\nPURPOSE Part 1: what a gate adds to a fixed fraction\nOFF-TOPIC Part 1: none\n"
+            write_text(ts_report, round_(afp, 0, "ARITHMETIC Q1: no\n" + comp(kh, 0)))
+            assert "has no PURPOSE lines" in finds(), finds()
+            write_text(ts_report, round_(afp, 0, clean + comp(kh, 0)))
+            assert "PURPOSE" not in finds() and "open without saying" not in finds(), finds()
+            bad_part = ("ARITHMETIC Q1: no\nPURPOSE Part 1: none (opens on a worked example)\n"
+                        "OFF-TOPIC Part 1: three practice notes; fold them away\n")
+            write_text(ts_report, round_(afp, 0, bad_part + comp(kh, 0)))
+            assert ("FAIL: test student: 1 part(s) open without saying what they settle, 1 piece(s) of content off"
+                    in finds()), finds()
+            write_text(ts_report, round_(afp, 0, bad_part + comp(kh, 0, "\nPART-OVERRULED Part 1: the opening line states it.\n"
+                                                               "PART-OVERRULED Part 1: the notes are in a fold.\n")))
+            assert "WARN: test student: 2 part verdict(s) overruled" in finds(), finds()
+            # f158: a round in the typed format. Only a demonstrated finding blocks, and only until it is overruled
+            # with a reason; the three questions must each be answered; no ARITHMETIC or PURPOSE lines are asked for.
+            typed_ = lambda dem, extra="": (
+                f"# T\n\n## Test student round 1 (astra, 2026-12-10)\n\npage-hash: {afp}\n\nblock-hash E1: "
+                f"{ts.block_hashes(str(alt))['E1']}\n\n### Report\n\nDECODE Q1: none\nEFFORT Q1: material\n"
+                "ARITHMETIC Q1: no\nGIVEN Q1: the keep fraction 0.9 [stem]\nUNSUPPORTED: none found\nWEAKEST-PART: none found\n"
+                "FINDING SHORTCUT [DEMONSTRATED] Q1: the line above the box is the answer.\n"
+                "REPLAY: copy 'the gate keeps a fraction' from the block above into the box: full credit.\n"
+                "FINDING OTHER [OPINION] Part 1: the list is padded.\n"
+                f"BLOCKING: 1\n\nIMPORTED: 0\nDECODE-BLOCKED: 0\nDEMONSTRATED: {dem}\nOPINION: 1\n{extra}" + comp(kh, 0))
+            write_text(ts_report, typed_(1))
+            assert "FAIL: test student: 1 demonstrated finding(s), 0 overruled" in finds() and "REPLAY line" in finds(), finds()
+            assert "ARITHMETIC" not in finds() and "PURPOSE" not in finds() and "IMPORTED-GIVENS" not in finds(), finds()
+            write_text(ts_report, typed_(0).replace("ARITHMETIC Q1: no", "ARITHMETIC Q1: yes a 40th root and a logit"))
+            assert "mostly calculation" in finds(), finds()   # f153 holds for typed rounds too
+            write_text(ts_report, typed_(1, "OVERRULED Q1: the block states the mechanism; the box asks which of two cases it excludes.\n"))
+            assert "demonstrated finding(s)" not in finds() and "1 blocking objection(s) overruled" in finds(), finds()
+            write_text(ts_report, typed_(0))
+            assert "WARN: test student: 1 opinion finding(s)" in finds() and "FAIL: test student" not in finds(), finds()
+            write_text(ts_report, typed_(0, "QUESTIONS-MISSING: SHORTCUT\n"))
+            assert "FAIL: the reader did not answer SHORTCUT" in finds(), finds()
+            # f159: an open box without hints in the key fails prep-check; hints the reader has not passed fail
+            # ready-check.
+            hk = find_key(st, "pfn", day_)
+            hk_was = hk.read_text(encoding="utf-8")
+            pf = lambda: " | ".join(f"{a_}: {b_}" for a_, b_ in prep_findings(st, "pfn", day_, str(alt))[0])
+            assert 'hints: no hints prepared for "Q1"' in pf(), pf()
+            write_text(hk, hk_was + "\nHINTS Q1:\n1. Look at one step.\n2. Which fraction is kept?\n")
+            assert "no hints prepared" not in pf() and "pfn-parts.hints.json is missing" in pf(), pf()
+            write_text(Path(ts.hints_file(str(alt))), json.dumps(ts.page_hints(str(alt), str(hk))))
+            assert "hints:" not in pf(), pf()
+            # f158: the key is written before the page. A key dated before the step warns; one with a DESIGN block
+            # fails on what it lacks.
+            assert "WARN: design: the key predates the design step" in pf() and "FAIL: design" not in pf(), pf()
+            write_text(hk, hk.read_text(encoding="utf-8") + "\nDESIGN:\n- EXIT: Q1: the leak is halved\n")
+            assert "FAIL: design: DESIGN has no 'KNOWN" in pf() and "no SOURCE for explanation block(s) E1" in pf(), pf()
+            assert 'FAIL: design: the exit item "Q1" is not solved in the key' in pf(), pf()
+            write_text(hk, hk.read_text(encoding="utf-8") + "- KNOWN: nothing on record; the page supplies the leaky unit\n"
+                       "- SOURCE E1: bridge: the paper gives no worked decay\n\n## Q1\nAnswer: 0.2\n"
+                       "MISTAKE: the leak adds to the weight of the old state => 0.9\nCONCLUSION: the kept share multiplies.\n")
+            assert "design:" not in pf(), pf()
+            # Pilot design, 2026-12-12: a KNOWN line that quotes the log is judged by the key comparison on the same
+            # claim and one minimal evidence line (the excerpt's `## KNOWN` section); no new round, no overrule. The
+            # help the tutor gave is often in a child bullet of the entry, and it counts.
+            logp, hk_design, rkey_was = d / "log.md", hk.read_text(encoding="utf-8"), rkey.read_text(encoding="utf-8")
+            log_was = logp.read_text(encoding="utf-8")
+            write_text(logp, log_was + "\n### 2026-11-10 gates and leaks\n\n- Q3: the owner multiplied, with an "
+                       "arithmetic slip in the last line\n  - the tutor named the kept fraction first\n- next item: blank\n")
+            claim = "multiplies a kept fraction once it is named"
+            known_ = lambda q: hk_design.replace("- KNOWN: nothing on record; the page supplies the leaky unit",
+                                                 f'- KNOWN: {claim} (log.md: "{q}")')
+            write_text(hk, known_("an arithmetic slip in the last line"))
+            assert "design:" not in pf(), pf()
+            write_text(ts_report, round_(afp, 0, clean + comp(kh, 0)))
+            assert "no '## KNOWN' section" in finds(), finds()
+            entry = "Q3: the owner multiplied, with an arithmetic slip in the last line"
+            ev = "Evidence: task: Q3, the product of two kept fractions; did: " + entry
+            for section, why in (
+                    (f"{entry}\n  - the tutor named the kept fraction first\n", "only its Claim and Evidence lines"),
+                    (f"Claim: multiplies any fraction\n{ev}; help: the tutor named it\n", "is not the key's DESIGN KNOWN"),
+                    (f"Claim: {claim}\n{ev}; help: none\n", "records help (\"tutor\")"),
+                    (f"Claim: {claim}\nEvidence: task: Q3; did: it; help: the tutor named it\n", "quoted words")):
+                write_text(rkey, rkey_was + "\n## KNOWN\n\n" + section)
+                assert why in finds() and "FAIL: KNOWN" in finds(), (why, finds())
+            write_text(rkey, rkey_was + f"\n## KNOWN\n\nClaim: {claim}.\n{ev}; help: the tutor named the kept fraction\n")
+            assert "FAIL: KNOWN (" not in finds(), finds()
+            kh2 = ts.key_hash(str(rkey))
+            write_text(ts_report, round_(afp, 0, clean + comp(kh2, 0)))
+            assert "no KNOWN-CHECK line for the KNOWN claim" in finds(), finds()
+            sup = "KNOWN-CHECK: SUPPORTED the multiplication is the owner's; the page names the fraction\n"
+            unsup = "KNOWN-CHECK: UNSUPPORTED the tutor named the fraction; the attempt shows only the multiplication\n"
+            write_text(ts_report, round_(afp, 0, clean + comp(kh2, 0, sup + unsup)))
+            assert "2 KNOWN-CHECK lines" in finds(), finds()
+            write_text(ts_report, round_(afp, 0, clean + comp(kh2, 0, unsup + "KNOWN-OVERRULED: the page supplies the "
+                                                                       "fraction; only the multiplication is assumed\n")))
+            assert "FAIL: KNOWN-CHECK UNSUPPORTED" in finds(), finds()  # no overrule shortcut
+            write_text(ts_report, round_(afp, 0, clean + comp(kh2, 0, sup)))
+            assert "KNOWN" not in finds(), finds()
+            # One matcher: a heading, two entries or an ambiguous quote fail in prep-check and ready-check alike.
+            for q, why in (("2026-11-10 gates and leaks", "quotes a log heading"),
+                           ("kept fraction first next item", "run across two log entries")):
+                write_text(hk, known_(q))
+                assert why in pf() and why in finds(), (q, pf(), finds())
+            write_text(logp, logp.read_text(encoding="utf-8") + "- Q4: again an arithmetic slip in the last line\n")
+            write_text(hk, known_("an arithmetic slip in the last line"))
+            assert "found in 2 log entries" in pf() and "found in 2 log entries" in finds(), pf()
+            write_text(hk, hk_design)
+            write_text(rkey, rkey_was)
+            write_text(logp, log_was)
+            write_text(ts_report, round_(afp, 0, clean + comp(kh, 0)))
+            assert "Q1: hints not read by the reader" in finds() and "--hints --key" in finds(), finds()
+            hh = ts.hints_hash(str(alt), "Q1", ["Look at one step.", "Which fraction is kept?"])
+            write_text(ts_report, round_(afp, 0, clean + f"\nHINTS-READ Q1 {hh}: BLOCKED hint 2 gives the answer away: it names it\n" + comp(kh, 0)))
+            assert "hints (" in finds() and "hint 2 gives the answer away" in finds(), finds()
+            write_text(ts_report, round_(afp, 0, clean + f"\nHINTS-READ Q1 {hh}: OK\n" + comp(kh, 0)))
+            assert "hints (" not in finds(), finds()
+            write_text(hk, hk_was)
+            Path(ts.hints_file(str(alt))).unlink()
+            # f156: a key that names a source passage makes ready-check ask for the comparison with it.
+            write_text(d / "sources" / "book.txt",
+                       "Which pieces are necessary? " + "The unit has an update gate and a reset gate. " * 8 + "\n")
+            tkey = find_key(st, "pfn", day_)
+            tkey_was = tkey.read_text(encoding="utf-8")
+            write_text(tkey, tkey_was + "\nSOURCE-PASSAGE E1: sources/book.txt lines 1-1\n")
+            write_text(ts_report, round_(afp, 0, clean + comp(kh, 0)))
+            assert "not compared with its source" in finds() and "--source --key" in finds(), finds()
+            sst = ts.source_state(str(alt), str(tkey), "")
+            for verdict, want in (("LOST 0, HARDER no", ""), ("LOST 2, HARDER no", "2 thing(s) the passage says"),
+                                  ("LOST 0, HARDER yes", "harder to follow than the passage")):
+                write_text(ts_report, round_(afp, 0, clean + f"\nSOURCE-COMPARED E1 {sst[0]['hash']}: {verdict}\n" + comp(kh, 0)))
+                assert (want in finds()) if want else ("source passage" not in finds()), (verdict, finds())
+            write_text(tkey, tkey_was)
+            alt.unlink()
+            write_text(ts_report, round_(fp(), 0, "ARITHMETIC Q1: no\n" + comp(kh, 0)))
             code, out = run("topic", "prep", "pfn", "--status", "ready", "--note", "n")
             prep = booked(st, st.topic("pfn"))[0]["prep"]
             assert code == 0 and prep["gate"].startswith("ready-check passed") and prep["gate_version"] == GATE_VERSION, out
@@ -2939,7 +4197,7 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
             pd_ = st.topics_dir / "piano"
             write_text(pd_ / "prep" / "2026-11-12.tutor-only.md", "# key\n## Plan\n- x\n## Likely mistakes\n- x\n"
                        "## Exit\nq\n## 10-minute version\nx\n")
-            write_text(pd_ / "page" / "piano.html", '<div class="box q"><textarea data-q="P1"></textarea></div>')
+            write_text(pd_ / "page" / "piano.html", '<div class="box q"><textarea data-q="P1" data-no-hint></textarea></div>')
             code, out = run("ready-check", "piano", "--date", "2026-11-12")
             assert code == 1 and "no test-student report" in out, out
             # A page whose items come only from its database: nothing static to read. Not a FAIL; the gap is said.
@@ -2958,61 +4216,376 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
     selftest_formats(p)
 
 
-def selftest_source(p: argparse.ArgumentParser) -> None:
-    """A source-based session (concept topics): no page, a brief and a key; the brief's mechanical checks."""
-    with tempfile.TemporaryDirectory() as tmp:
-        st = State(Path(tmp))
-        now = dt.datetime(2026, 11, 15, 7, 0)
-        run = lambda *a: _capture(st, p, now, *a)
-        run("init")
-        write_text(st.home / "profile.md", "I build models; RMSE and RNN are my words.\n")
-        run("topic", "new", "nets", "--type", "concept", "--goal", "g")
-        assert session_mode(st.topic("nets"), {}) == "page"  # f103: a concept session is a page unless booked as source
-        run("topic", "next", "nets", "--date", "2026-11-16", "--minutes", "30", "--task", "t", "--mode", "source")
-        assert session_mode(st.topic("nets"), booked(st, st.topic("nets"))[0]) == "source"
-        code, out = run("prep-check", "nets", "2026-11-16")
-        assert code == 1 and "no prep key" in out and "no brief" in out and "no study page" not in out, out
-        d = st.topics_dir / "nets"
-        write_text(d / "sources" / "ch10.txt", "x")
-        write_text(d / "lab" / "run.py", "x")
-        key = ("# key\nSource: sources/ch10.txt; lab/run.py\n## Q1\nChecks: reads the product of Jacobians.\n"
-               "Answer: 0.5\n## Q2\nChecks: c\nAnswer: a\n## Lab\nnumbers\n")
-        good = ("# nets\n## Changes\n- one\n## Read: Book 10.7, https://example.org/ch10\n- read the first page\n"
-                "- skip the proof\nQ1. Given w = 0.5, what is w^2?\nQ2. Is the RNN state bounded?\n"
-                "## Lab\nPredict the loss curve.\n")
-        write_text(d / "prep" / "2026-11-16.tutor-only.md", key)
-        write_text(d / "prep" / "2026-11-16.brief.md", good)
-        code, out = run("prep-check", "nets", "2026-11-16")
-        assert code == 0, out
-        code, out = run("topic", "prep", "nets", "--status", "ready")
-        assert code == 0 and booked(st, st.topic("nets"))[0]["prep"]["gate_version"] == GATE_VERSION, out
-        _, out = run("status")
-        assert "[source-based, no page]" in out and "calendar:" not in out and "[nets] A module built from the source" in out, out
-        bad = {
-            "is not spelled out": good.replace("first page", "first page on BPTT"),
-            "opens with a negation": good.replace("## Lab\nPredict", "## Lab\nA norm is not yet a gradient. Predict"),
-            "2 question marks": good.replace("what is w^2?", "what is w^2? And w^3?"),
-            "0 question line": good.replace("Q1. Given w = 0.5, what is w^2?\nQ2. Is the RNN state bounded?\n", ""),
-            "6 brief lines": good.replace("- skip the proof\n", "- a\n- b\n- c\n- d\n- e\n"),
-            "no link": good.replace("https://example.org/ch10", "chapter ten"),
-            "lab/gone.py is named": good.replace("Predict the", "Run lab/gone.py. Predict the"),
-            "says 'Tonight'": good.replace("Predict the", "Tonight: predict the"),
-        }
-        for want, text in bad.items():
-            write_text(d / "prep" / "2026-11-16.brief.md", text)
-            code, out = run("prep-check", "nets", "2026-11-16")
-            assert code == 1 and want in out, (want, out)
-        ok = good.replace("first page", "first page on backpropagation through time (BPTT), then BPTT again")
-        write_text(d / "prep" / "2026-11-16.brief.md", ok)
-        code, out = run("prep-check", "nets", "2026-11-16")
-        assert code == 0, out
-        write_text(d / "prep" / "2026-11-16.tutor-only.md", key.replace("Answer: 0.5\n", ""))
-        code, out = run("prep-check", "nets", "2026-11-16")
-        assert code == 1 and "no 'Answer:' line for Q1" in out, out
-        # --mode page on a concept topic keeps the page gate; a non-concept topic is a page session by default.
-        run("topic", "next", "nets", "--date", "2026-11-17", "--minutes", "30", "--task", "t", "--mode", "page")
-        code, out = run("prep-check", "nets", "2026-11-17")
-        assert code == 1 and "no study page" in out, out
+def selftest_pilot(p: argparse.ArgumentParser) -> None:
+    """Acceptance replays of the pilot design (2026-12-12), on disposable state: run-date selection and a stale
+    booking, real boxes, omitted and invented selections, the review cap, duplicate Submit, retry, ungraded and
+    corrected grades, an unanswered item, a miss on one word, combined-item supersession, the baseline draw with an
+    unavailable microphone, the retired reading brief, and record snapshots compared before and after."""
+    global RUN_PAGE_SCRIPTS, REVIEWS_LOCK_WAIT
+    saved, RUN_PAGE_SCRIPTS = RUN_PAGE_SCRIPTS, False
+    saved_cal, saved_wait = os.environ.get("LEARN_CALIBRATION"), REVIEWS_LOCK_WAIT
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["LEARN_CALIBRATION"] = str(Path(tmp) / "calibration.json")
+            st = State(Path(tmp))
+            run = lambda *a, at=dt.datetime(2026, 12, 1, 7, 0): _capture(st, p, at, *a)
+            d13 = dt.datetime(2026, 12, 13, 9, 0)
+            run("init")
+            run("topic", "new", "dutch", "--type", "practical", "--goal", "A2")
+            d = st.topics_dir / "dutch"
+            words = [("a leak", "lek"), ("the delivery", "levering"), ("the stairs", "trap"), ("the roof", "dak"),
+                     ("the rent", "huur"), ("the landlord", "verhuurder"), ("the lease", "huurcontract")]
+            for en, nl in words:
+                code, out = run("review", "add", "--topic", "dutch", "--kind", "vocab", "--criterion", "c",
+                                "--prompt", f"Wat is het woord voor '{en}'?", "--target", nl)
+                assert code == 0 and "note:" not in out, out
+            for g in ("Complete the gap: ik ___ (moeten) bellen", "Complete the gap: we ___ (gaan) verhuizen"):
+                assert run("review", "add", "--topic", "dutch", "--kind", "pattern", "--prompt", g, "--criterion", "c")[0] == 0
+            dues = {"r001": "2026-12-05", "r002": "2026-12-06", "r003": "2026-12-07", "r004": "2026-12-08",
+                    "r005": "2026-12-08", "r006": "2026-12-09", "r007": "2026-12-20", "r008": "2026-12-04",
+                    "r009": "2026-12-13"}
+            rows = read_jsonl(st.reviews_path)
+            for r in rows:
+                r["due"] = dues[r["id"]]
+                if r["id"] == "r005":  # a prior miss: first among the words due that day
+                    r["history"] = [{"date": "2026-12-03", "result": "fail", "grade": "again", "elapsed_days": 0,
+                                     "interval": 2, "note": ""}]
+            write_jsonl(st.reviews_path, rows)
+            snap = lambda: {r["id"]: json.dumps(r, sort_keys=True) for r in read_jsonl(st.reviews_path)}
+            row = lambda rid: next(r for r in read_jsonl(st.reviews_path) if r["id"] == rid)
+            start = snap()
+
+            # The order and the 9-minute budget: due words first, oldest first, a prior miss first on a tie, space
+            # kept for the oldest pattern; the rest of the queue keeps its dates.
+            code, out = run("review", "list", "--due", "--topic", "dutch", "--date", "2026-12-13", "--budget", "9")
+            assert "Reviews: r001, r002, r003, r005, r008   (9 of 9 min; 3 keep their dates)" in out, out
+            assert re.search(r"select r005 .*\[missed last time\]", out) and "queue  r004" in out and "r007" not in out, out
+            assert out.index("select r005") < out.index("queue  r004"), out
+
+            # A key prepared for 12-12 with a real box per selected item; the ledger allows 9 minutes per 30.
+            write_text(d / "coverage.md",
+                       "# ledger\nUpdated: 2026-12-01\nApplies-from: 2027-06-01\nReview-minutes: 9\n"
+                       "Baseline-from: 2026-12-13\nBaseline-blocked: `baseline-speak` (no agreed recording method)\n\n"
+                       "| id | kind | every | last | n | line |\n| --- | --- | --- | --- | --- | --- |\n"
+                       "| `listen-video` | outcome | 2 | never | 0 | a video |\n"
+                       "| `baseline-listen` | baseline | - | never | 0 | timed listening sample |\n"
+                       "| `baseline-read` | baseline | - | never | 0 | timed reading sample |\n"
+                       "| `baseline-write` | baseline | - | never | 0 | timed writing sample |\n"
+                       "| `baseline-speak` | baseline | - | never | 0 | timed speaking sample |\n")
+            run("topic", "next", "dutch", "--date", "2026-12-12", "--minutes", "30", "--task", "t")
+            box = lambda q: f'<div class="box q"><textarea data-q="{q}" data-no-hint></textarea></div>\n'
+            page = d / "page" / "dutch.html"
+            sel = ["r001", "r002", "r003", "r005", "r008"]
+            write_text(page, box("Q1") + "".join(box(f"Review {i}") for i in sel) + "<p>r004 waits.</p>\n")
+            key = d / "prep" / "2026-12-12.tutor-only.md"
+            tail = "## Plan\n- x\n## Likely mistakes\n- x\n## Exit\nq\n## 10-minute version\nQ1\nFormat: situation\n"
+            good = "# key (30 min)\nReviews: " + ", ".join(sel) + "\n" + tail
+            write_text(key, good)
+            pc = lambda *extra, at=dt.datetime(2026, 12, 12, 7, 0): run("prep-check", "dutch", "2026-12-12", *extra, at=at)
+            code, out = pc()
+            assert code == 0 and "2 due item(s) not selected keep their due dates (oldest 2026-12-08): r004, r006" in out, out
+            # Omitted: a box whose item is not in the Reviews line. Invented: an id not due, or not an item at all.
+            write_text(key, good.replace(", r005", ""))
+            code, out = pc()
+            assert code == 1 and "r005 has an answer box but is due but not in the Reviews line" in out, out
+            write_text(key, good.replace("r008", "r008, r007, r099"))
+            code, out = pc()
+            assert "r007 is in the Reviews line but is not due until 2026-12-20" in out, out
+            assert "r099 is in the Reviews line but is not a dutch review item" in out, out
+            # Selected without a box of its own (the page's prose mention is no box), and over the cap.
+            write_text(key, good.replace("r008", "r008, r004"))
+            code, out = pc()
+            assert "r004 is selected but has no answer box of its own" in out, out
+            assert "need 10.5 min" in out and "over the 9 min the ledger allows" in out, out
+            write_text(key, good.replace("r008", "r008, r004") + "Review-cap-skip: the owner asked for more reviews\n")
+            assert "over the 9 min" not in pc()[1]
+            write_text(key, good)
+
+            # Stale booking: the session runs on 12-13, after r001 was answered in chat on the 12th. The check on the
+            # run date sees the queue as it is that day.
+            assert run("review", "result", "r001", "pass", at=dt.datetime(2026, 12, 12, 20))[0] == 0
+            code, out = pc("--run-date", "2026-12-13", at=d13)
+            assert code == 1 and "booked for 2026-12-12, checked against the queue on the run date 2026-12-13" in out, out
+            assert re.search(r"r001 is in the Reviews line but is not due until 2026-12-\d\d \(run date 2026-12-13\)", out), out
+            assert "3 due item(s) not selected keep their due dates" in out and "r009" in out, out  # r009 came due
+            code, out = run("status", at=d13)
+            assert "stale booking: prepared for 2026-12-12; its reviews are checked against the queue on 2026-12-13" in out, out
+            assert "prep-check: 1 FAIL - r001 is in the Reviews line" in out, out
+            assert "queue: 7 due (oldest since 2026-12-04; 5 words, 2 other; 13.5 planned min)" in out, out
+            assert "baseline samples: done none; missing baseline-listen, baseline-read, baseline-write; outstanding, " \
+                   "blocked: baseline-speak (no agreed recording method)" in out, out
+            # The tutor reselects for the run date: r001 out, the box goes too; the rest of the key stands.
+            write_text(page, page.read_text(encoding="utf-8").replace(box("Review r001"), ""))
+            write_text(key, good.replace("r001, ", ""))
+            code, out = pc("--run-date", "2026-12-13", at=d13)
+            assert code == 0, out
+            start["r001"] = snap()["r001"]
+
+            # Grades on 12-13. Duplicate Submit: the second grade is refused and the record does not move.
+            g = lambda *a: run("review", *a, at=d13)
+            assert g("result", "r002", "pass")[0] == 0
+            after_first = snap()
+            code, out = g("result", "r002", "pass")
+            assert code != 0 and "already recorded (good)" in out and snap() == after_first, out
+            # A retry after reteaching is history only: the first attempt stands and the date does not move.
+            code, out = g("result", "r002", "fail", "--retry")
+            assert code == 0 and row("r002")["due"] == json.loads(after_first["r002"])["due"], out
+            assert [h.get("retry", False) for h in row("r002")["history"]] == [False, True]
+            assert g("result", "r002", "pass", "--retry", "--correct", "x")[0] != 0
+            # A hint requested before attempting is help: `again` on r003 only; the other words are untouched.
+            assert g("result", "r003", "again", "--note", "hint requested before attempting")[0] == 0
+            # An avoided target is not graded; the item keeps its date. Asking twice is a no-op.
+            code, out = g("ungraded", "r005", "--why", "avoided the target in acceptable free production")
+            assert code == 0 and row("r005")["due"] == "2026-12-08", out
+            assert "already ungraded today" in g("ungraded", "r005", "--why", "again")[1]
+            assert g("result", "r005", "pass")[0] != 0  # a later Submit does not grade it
+            # A grade found wrong the same day: --correct replaces it from the saved schedule.
+            r003_before = json.loads(start["r003"])
+            code, out = g("result", "r003", "hard", "--correct", "the hint was for another box")
+            want = dict(r003_before)
+            fsrs_review(want, "hard", d13.date())
+            got = row("r003")
+            assert code == 0 and all(got[k] == want[k] for k in SCHEDULE_FIELDS if k in want), (got, want)
+            assert [h.get("voided") for h in got["history"]] == ["the hint was for another box", None], got
+            assert got["history"][-1]["corrects"] == "the hint was for another box"
+            # A delivery failure found after grading: ungraded undoes today's grade; the record keeps it, voided.
+            code, out = g("ungraded", "r002", "--why", "the verdict never reached the page")
+            r2, r2_start = row("r002"), json.loads(start["r002"])
+            assert code == 0 and "today's good undone" in out, out
+            assert all(r2.get(k) == r2_start.get(k) for k in SCHEDULE_FIELDS), r2
+            assert len(r2["history"]) == 3 and r2["history"][0]["voided"] and r2["history"][-1]["ungraded"], r2
+            # The unanswered r008 and every item not touched keep their records exactly.
+            now_ = snap()
+            for rid in ("r004", "r006", "r007", "r008", "r009"):
+                assert now_[rid] == start[rid], rid
+
+            # A combined item: superseded with its history, parts scheduled fresh (no interval copied).
+            code, out = run("review", "add", "--topic", "dutch", "--kind", "vocab", "--criterion", "c",
+                            "--prompt", "Vul in: 'Kunt u een ___ ___?' (send a repair person)", "--target", "monteur, sturen", at=d13)
+            assert code != 0 and "one target per item" in out, out
+            # More than one block is due (13.5 planned min over the 9-min cap): no item for work that succeeded.
+            code, out = g("add", "--topic", "dutch", "--kind", "vocab", "--criterion", "c", "--prompt",
+                          "Wat is het woord voor 'the hall'?", "--target", "gang")
+            assert code != 0 and "over one 9-min block" in out and "--error" in out, out
+            combo = run("review", "add", "--topic", "dutch", "--kind", "vocab", "--criterion", "c", "--prompt",
+                        "Vul in: 'Kunt u een ___ ___?' (send a repair person)", "--target", "monteur", "--error",
+                        "both words missed", at=d13)[1].split()[0]
+            assert g("edit", combo, "--target", "monteur, sturen")[0] != 0  # edit adds no second word
+            rows = read_jsonl(st.reviews_path)
+            c = next(r for r in rows if r["id"] == combo)
+            c.update(state="review", stability=20.0, difficulty=5.0, last_review="2026-11-20", interval=23,  # a
+                     due="2026-12-13", reps=3, history=[{"date": "2026-11-20", "grade": "good"}],  # legacy row
+                     target="monteur, sturen")
+            write_jsonl(st.reviews_path, rows)
+            assert g("add", "--topic", "dutch", "--kind", "vocab", "--criterion", "c", "--prompt",
+                     "Wat is het woord voor 'the repair person'?", "--target", "monteur", "--supersedes", combo)[0] != 0
+            code, out = g("supersede", combo, "--why", "two words in one card")
+            c = row(combo)
+            assert code == 0 and c["status"] == "superseded" and c["due"] is None and c["stability"] == 20.0, c
+            assert c["superseded"] == {"date": "2026-12-13", "why": "two words in one card", "status": "active",
+                                       "due": "2026-12-13"} and c["history"] == [{"date": "2026-11-20", "grade": "good"}]
+            assert g("result", combo, "pass")[0] != 0 and combo not in g("list", "--due", "--topic", "dutch")[1]
+            code, out = g("add", "--topic", "dutch", "--kind", "vocab", "--criterion", "c", "--prompt",
+                          "Wat is het woord voor 'the repair person'?", "--target", "monteur", "--supersedes", combo)
+            part = row(out.split()[0])
+            assert code == 0 and part["supersedes"] == combo and part["stability"] is None and part["interval"] is None, part
+            assert part["due"] == "2026-12-16" and part["state"] == "new", part
+
+            # The baseline draw: from Baseline-from, without replacement among the feasible missing rows; a blocked
+            # row stays outstanding; a draw that cannot run (no microphone) is redrawn without it.
+            code, out = run("coverage", "dutch", "--pick", "--date", "2026-12-12")
+            assert code == 0 and "baseline sample" not in out, out  # before Baseline-from: the ordinary draw
+            code, out = run("coverage", "dutch", "--pick", "--date", "2026-12-13")
+            first_ = pick_for(st, "dutch", dt.date(2026, 12, 13))
+            assert code == 0 and "baseline sample, drawn without replacement" in out, out
+            assert first_["picked"] in ("baseline-listen", "baseline-read", "baseline-write"), first_
+            assert "still outstanding, blocked: baseline-speak" in out, out
+            code, out = run("coverage", "dutch", "--pick", "--date", "2026-12-13", "--repick", "no microphone today")
+            second = pick_for(st, "dutch", dt.date(2026, 12, 13))
+            assert second["picked"] != first_["picked"] and first_["picked"] not in {x["id"] for x in second["pool"]}, second
+            code, out = run("coverage", "dutch", "--done", "baseline-speak", "--evidence", "typed", "--date", "2026-12-13", at=d13)
+            assert code != 0 and "a typed answer does not close a speaking sample" in out, out
+            code, out = run("coverage", "dutch", "--done", second["picked"], "--date", "2026-12-13", at=d13)
+            assert code != 0 and "--evidence" in out, out
+            # Not attempted, a blank, a future day or a day before its draw: nothing is recorded.
+            for ev_, day_ in (("not attempted: no microphone", "2026-12-13"), ("ok", "2026-12-13"),
+                              ("first answers kept in log.md", "2026-12-14"), ("first answers kept in log.md", "2026-12-12")):
+                code, out = run("coverage", "dutch", "--done", second["picked"], "--date", day_, "--evidence", ev_, at=d13)
+                assert code != 0, (ev_, day_, out)
+            assert "before its draw (2026-12-13)" in out and read_coverage(st, "dutch")["updated"] == dt.date(2026, 12, 1), out
+            ev = "log.md 2026-12-13: first answers verbatim, 12 min timed, no help, page dutch.html"
+            code, out = run("coverage", "dutch", "--done", second["picked"], "--date", "2026-12-13", "--evidence", ev, at=d13)
+            text = (d / "coverage.md").read_text(encoding="utf-8")
+            assert code == 0 and f"## Baseline samples\n\n- 2026-12-13 `{second['picked']}`: {ev}\n" in text, text
+            done_ = {r["id"]: r for r in read_coverage(st, "dutch")["rows"]}[second["picked"]]
+            assert done_["last"] == dt.date(2026, 12, 13) and done_["n"] == 1, done_
+            code, out = run("coverage", "dutch", "--done", second["picked"], "--date", "2026-12-15", "--evidence", ev,
+                            at=dt.datetime(2026, 12, 15, 9))
+            assert code != 0 and "already has its initial sample (2026-12-13)" in out, out  # never overwritten
+            run("coverage", "dutch", "--pick", "--date", "2026-12-15")
+            third = pick_for(st, "dutch", dt.date(2026, 12, 15))
+            # Every feasible sample drawn for a day and none could run: no fall-through to the ordinary rotation.
+            for _ in range(2):
+                assert run("coverage", "dutch", "--pick", "--date", "2026-12-16", *(["--repick", "no audio"] if _ else []))[0] == 0
+            code, out = run("coverage", "dutch", "--pick", "--date", "2026-12-16", "--repick", "no audio again")
+            assert code != 0 and "every feasible baseline sample was drawn for 2026-12-16" in out, out
+            assert pick_for(st, "dutch", dt.date(2026, 12, 16))["baseline"], read_picks(st, "dutch")
+            # A key built on a baseline draw needs no theme (official practice material); any other draw still does.
+            cov_p = d / "coverage.md"
+            ledger_was = cov_p.read_text(encoding="utf-8")
+            write_text(cov_p, ledger_was.replace("Applies-from: 2027-06-01\n", "Applies-from: 2026-12-12\n")
+                       .replace("Baseline-from: 2026-12-13\n", "Baseline-from: 2026-12-12\nPick-from: 2026-12-12\n"
+                                "Theme: `wonen`\n"))
+            run("coverage", "dutch", "--pick", "--date", "2026-12-12", "--repick", "selftest: the sampling cycle starts")
+            drawn = pick_for(st, "dutch", dt.date(2026, 12, 12))
+            assert drawn["baseline"] and drawn["picked"] != second["picked"], drawn
+            write_text(key, good + f"Coverage: {drawn['picked']}\nPicked: {drawn['picked']}\n")
+            out = pc("--run-date", "2026-12-13", at=d13)[1]
+            assert "key has no 'Picked:" not in out and "Coverage line does not name" not in out, out
+            assert "outside the current theme" not in out, out
+            write_text(cov_p, cov_p.read_text(encoding="utf-8").replace("Baseline-from: 2026-12-12\n", ""))
+            run("coverage", "dutch", "--pick", "--date", "2026-12-12", "--repick", "selftest: the rotation")
+            assert pick_for(st, "dutch", dt.date(2026, 12, 12))["picked"] == "listen-video"
+            write_text(key, good + "Coverage: listen-video\nPicked: listen-video\n")
+            out = pc("--run-date", "2026-12-13", at=d13)[1]
+            assert "key is outside the current theme wonen" in out, out
+            write_text(cov_p, ledger_was)
+            assert {x["id"] for x in third["pool"]} == {"baseline-listen", "baseline-read", "baseline-write"} - {second["picked"]}, third
+
+            # Pilot fixes (second pass, 2026-12-12). An ungraded record without exposure does not delay the item
+            # (r002, r005 above); one where the owner saw the answer does, and status never pushes a deferral.
+            d14, d15 = dt.datetime(2026, 12, 14, 9), dt.datetime(2026, 12, 15, 9)
+            g14, g15 = (lambda *a: run("review", *a, at=d14)), (lambda *a: run("review", *a, at=d15))
+            assert last_check(row("r002")) == dt.date(2026, 12, 1) and last_check(row("r005")) == dt.date(2026, 12, 3)
+            assert g("ungraded", "r004", "--why", "the page showed its answer", "--exposed")[0] == 0
+            for blank in ("  ", "?"):
+                code, out = g("ungraded", "r006", "--why", blank)
+                assert code != 0 and "needs a reason" in out and "ungraded" not in json.dumps(row("r006")), out
+            out = run("status", at=d14)[1]
+            assert "too soon: r004" in out and "not selected before 2026-12-15" in out and "review defer" not in out, out
+            assert "too soon: r002" not in out and "too soon: r005" not in out, out
+            assert re.search(r"(?m)^wait   r004 ", g14("list", "--due", "--topic", "dutch")[1])
+
+            # The Reviews line: an explicit list (a printed budget may follow) or none; nothing else passes.
+            sel2 = ["r002", "r005", "r006", "r008"]
+            page_base = box("Q1") + "".join(box(f"Review {i}") for i in sel2)
+            write_text(page, page_base)
+            line2 = "r002, r005, r006, r008   (7.5 of 9 min; 2 keep their dates)"
+            key2 = "# key (30 min)\nReviews: " + line2 + "\n" + tail
+            write_text(key, key2)
+            p14 = lambda: pc("--run-date", "2026-12-14", at=d14)
+            code, out = p14()
+            assert code == 0, out
+            for bad, why in (("r0x1", "'r0x1' is not an id like r004"), ("", "is not an id like r004"),
+                             ("r002, r005, r006, r008, r005", "names r005 twice"), ("r002 r005", "'r002 r005' is not")):
+                write_text(key, key2.replace(line2, bad))
+                code, out = p14()
+                assert code == 1 and why in out, (bad, out)
+            write_text(key, key2 + "Reviews: none\n")
+            assert "has 2 Reviews lines" in p14()[1]
+            assert key_reviews("Reviews: r1000, r999")[0] == ["r1000", "r999"] and ids_in("r999-r1001") == {"r999", "r1000", "r1001"}
+            assert review_boxes('<textarea data-q="Review r1000"></textarea>')[0] == {"r1000": 1}
+            # One enabled box of its own: disabled, readonly, commented, scripted, template, worked and shared boxes
+            # do not count, and two boxes for one item fail.
+            write_text(key, key2)
+            for name, html in (("disabled", '<textarea data-q="Review r006" disabled></textarea>'),
+                               ("readonly", '<textarea readonly data-q="Review r006"></textarea>'),
+                               ("comment", '<!-- <textarea data-q="Review r006"></textarea> -->'),
+                               ("script", '<script>const t = `<textarea data-q="Review r006"></textarea>`;</script>'),
+                               ("template", '<template><textarea data-q="Review r006"></textarea></template>'),
+                               ("worked", '<div data-worked="2026-12-01"><textarea data-q="Review r006"></textarea></div>'),
+                               ("shared", '<textarea data-q="Review r006 + r002"></textarea>')):
+                write_text(page, page_base.replace(box("Review r006"), html))
+                code, out = p14()
+                assert code == 1 and "r006 is selected but has no answer box of its own" in out, (name, out)
+            assert "names several review items" in out, out
+            write_text(page, page_base + box("Review r006"))
+            assert "r006 has 2 answer boxes" in p14()[1]
+            # A db card row in the key counts only with the exported card that grades the item.
+            write_text(page, page_base.replace(box("Review r006"), ""))
+            write_text(key, key2 + "| 2026-12-12-b1-05 | r006 | word |\n")
+            code, out = p14()
+            assert code == 1 and "r006 is a db card row (2026-12-12-b1-05)" in out and "2026-12-12.cards" in out, out
+            card = d / "prep" / "2026-12-12.cards" / "items" / "2026-12-12-b1-05.json"
+            write_text(card, json.dumps({"n": 5, "tutor": {"mode": "word", "review": "r002"}}))
+            assert "no exported card grades it" in p14()[1]
+            write_text(card, json.dumps({"n": 5, "tutor": {"mode": "word", "review": "r006"}}))
+            code, out = p14()
+            assert code == 0, out
+            # A new Run section has its own selection; the earlier one's line and skip do not carry over.
+            write_text(page, page_base + box("Review r009"))
+            run_ = "\n## Run 2026-12-14 (30 min)\n\n| 2026-12-14-b1-01 | task | x |\n"
+            write_text(key, key2 + run_)
+            code, out = p14()
+            assert code == 1 and "its run of 2026-12-14 selects no reviews" in out, out
+            five = "Reviews: r002, r005, r006, r008, r009\n"
+            write_text(key, key2 + "Review-cap-skip: the owner asked, last time\n" + run_ + five)
+            code, out = p14()
+            assert code == 1 and "need 10.5 min" in out, out
+            write_text(key, key2 + run_ + five + "Review-cap-skip: the owner asked for every pattern\n")
+            code, out = p14()
+            assert code == 0, out
+
+            # A new grade only for an item in the queue, due, and not met in the last two days.
+            code, out = g14("result", "r007", "pass")
+            assert code != 0 and "not due until 2026-12-20" in out, out
+            code, out = g14("result", "r004", "pass")
+            assert code != 0 and "was met on 2026-12-13" in out, out
+            rows = read_jsonl(st.reviews_path)
+            next(r for r in rows if r["id"] == "r009").update(state="review", stability=300.0, difficulty=3.0,
+                                                              last_review="2026-06-01", interval=195, reps=6)
+            write_jsonl(st.reviews_path, rows)
+            code, out = g14("result", "r009", "easy")
+            assert code == 0 and "retired" in out and row("r009")["status"] == "retired", out
+            code, out = g15("result", "r009", "good")
+            assert code != 0 and "is retired: not graded" in out, out
+            code, out = g14("result", "r009", "again", "--correct", "the answer was on the page")
+            assert code == 0 and row("r009")["status"] == "active" and row("r009")["due"] > "2026-12-14" \
+                and row("r009")["history"][0]["voided"], row("r009")
+            # A superseded record is closed: a same-day grade cannot be withdrawn or edited back to life.
+            assert g15("result", "r008", "good")[0] == 0 and g15("supersede", "r008", "--why", "two patterns in one")[0] == 0
+            for args_ in (("ungraded", "r008", "--why", "the verdict never arrived"), ("defer", "r008"),
+                          ("result", "r008", "again", "--correct", "a cue gave it"), ("edit", "r008", "--prompt", "x"),
+                          ("result", "r008", "good", "--retry")):
+                code, out = g15(*args_)
+                assert code != 0 and "is superseded" in out, (args_, out)
+            assert row("r008")["status"] == "superseded" and row("r008")["due"] is None
+            assert "needs a reason" in g15("supersede", "r006", "--why", " ")[1]
+            # Two writers: the second waits for the lock, a stale lock is cleared, a refusal leaves none behind.
+            lock = st.reviews_path.with_name("reviews.jsonl.lock")
+            REVIEWS_LOCK_WAIT = 0.2
+            write_text(lock, "4242 another session\n")
+            code, out = g15("ungraded", "r006", "--why", "no answer opportunity")
+            assert code != 0 and "another learn.py is writing" in out and lock.exists(), out
+            assert "ungraded" not in json.dumps(row("r006"))
+            os.utime(lock, (0, 0))  # left by a killed process
+            code, out = g15("ungraded", "r006", "--why", "no answer opportunity")
+            assert code == 0 and not lock.exists(), out
+            assert g15("result", "r999", "good")[0] != 0 and not lock.exists()
+            REVIEWS_LOCK_WAIT = saved_wait
+
+            # Blocked samples stay visible after the cycle, when the ordinary rotation resumes.
+            done3 = ledger_was
+            for rid_ in ("baseline-listen", "baseline-read", "baseline-write"):
+                done3 = done3.replace(f"| `{rid_}` | baseline | - | never | 0 |", f"| `{rid_}` | baseline | - | 2026-12-13 | 1 |")
+            write_text(cov_p, done3)
+            code, out = run("coverage", "dutch", "--pick", "--date", "2026-12-20")
+            assert code == 0 and "picked for 2026-12-20: listen-video" in out and "blocked: baseline-speak" in out, out
+            write_text(cov_p, ledger_was)
+
+            # The retired reading brief: a legacy `mode: source` booking fails the gate.
+            meta = st.topic("dutch")
+            rows_ = booked(st, meta)
+            rows_[0]["mode"] = "source"
+            set_booked(st, meta, rows_)
+            st.save_topic(meta)
+            assert "retired 2026-12-12" in pc("--run-date", "2026-12-13", at=d13)[1]
+    finally:
+        RUN_PAGE_SCRIPTS, REVIEWS_LOCK_WAIT = saved, saved_wait
+        if saved_cal is None:
+            os.environ.pop("LEARN_CALIBRATION", None)
+        else:
+            os.environ["LEARN_CALIBRATION"] = saved_cal
 
 
 def selftest_vocab(p: argparse.ArgumentParser) -> None:
@@ -3027,10 +4600,21 @@ def selftest_vocab(p: argparse.ArgumentParser) -> None:
         run("topic", "new", "other", "--type", "practical", "--goal", "g")
 
         def add(prompt: str, target: str | None = None, kind: str = "vocab", topic: str = "nl") -> str:
+            first = target.split(",")[0] if target and kind == "vocab" else target
             code, out = run("review", "add", "--topic", topic, "--kind", kind, "--prompt", prompt, "--criterion", "c",
-                            *(["--target", target] if target is not None else []))
+                            *(["--target", first] if first is not None else []))
             assert code == 0, out
+            if target != first:  # a two-word item can only be an old one now: write its words as a legacy row has them
+                assert run("review", "edit", out.split()[0], "--target", target)[0] != 0  # edit adds no second word
+                rows = read_jsonl(st.reviews_path)
+                rows[-1]["target"] = clean_target(target)
+                write_jsonl(st.reviews_path, rows)
             return out.split()[0]
+
+        # One target per new item (pilot design, 2026-12-12).
+        code, out = run("review", "add", "--topic", "nl", "--kind", "vocab", "--prompt", "Vul in: ___ ___ (x)",
+                        "--criterion", "c", "--target", "monteur, sturen")
+        assert code != 0 and "one target per item" in out and read_jsonl(st.reviews_path) == [], out
 
         # One passing prompt of each forcing form.
         gap = add("Vul in: 'Volgende maand ga ik ___.' (move house)", "verhuizen")
@@ -3093,6 +4677,13 @@ def selftest_vocab(p: argparse.ArgumentParser) -> None:
         after = next(r for r in read_jsonl(st.reviews_path) if r["id"] == none)
         assert code == 0 and after["target"] == "bezorging" and after["edits"][-1]["target"] == "levering", after
         assert run("review", "edit", none, "--target", " , ")[0] != 0 and run("review", "edit", none)[0] != 0
+        # Once the word was practised, its schedule is that word's: a new word is a new item (pilot fixes).
+        rows = read_jsonl(st.reviews_path)
+        next(r for r in rows if r["id"] == none)["history"] = [{"date": "2026-11-10", "grade": "good"}]
+        write_jsonl(st.reviews_path, rows)
+        code, out = run("review", "edit", none, "--target", "levering")
+        assert code != 0 and "was practised as 'bezorging'" in out, out
+        assert run("review", "edit", none, "--target", "bezorging")[0] == 0  # the same word: nothing changes
         # add and edit say at once what prep-check will fail; they never refuse.
         code, out = run("review", "edit", sit, "--prompt", "Vul in: 'Ik ga ___.' (move house)")
         assert code == 0 and "note:" not in out and only(sit) == [], out
@@ -3112,7 +4703,7 @@ def selftest_vocab(p: argparse.ArgumentParser) -> None:
             code, out = run(cmd, "nl", "2026-11-16")
             assert code == 1 and f"FAIL {rid} (vocab) names no target word" in out and f"FAIL {rid} prompt has no forcing form" in out, out
         run("topic", "new", "nets", "--type", "concept", "--goal", "g")
-        run("topic", "next", "nets", "--date", "2026-11-16", "--minutes", "30", "--task", "t", "--mode", "source")
+        run("topic", "next", "nets", "--date", "2026-11-16", "--minutes", "30", "--task", "t")
         rid = add("Say it.", "gradient", topic="nets")
         code, out = run("prep-check", "nets", "2026-11-16")
         assert code == 1 and f"FAIL {rid} prompt has no forcing form" in out, out
@@ -3129,8 +4720,10 @@ def selftest_formats(p: argparse.ArgumentParser) -> None:
         d = st.topics_dir / "dutch"
         for prompt in ("Translate: a", "Translate: b", "Complete the gap: c"):
             run("review", "add", "--topic", "dutch", "--prompt", prompt, "--criterion", "c")  # due 11-11
-        write_text(d / "page" / "dutch.html", '<textarea data-q="Q1"></textarea> r001 r002 r003')
-        base = "# key\n## Plan\n- r001-r003 on the page\n## Likely mistakes\n- x\n## Exit\nq\n## 10-minute version\nr001\n"
+        write_text(d / "page" / "dutch.html", '<textarea data-q="Q1" data-no-hint></textarea>'
+                   + "".join(f'<textarea data-q="Review r00{i}" data-no-hint></textarea>' for i in (1, 2, 3)))
+        base = ("# key\nReviews: r001-r003\n## Plan\n- r001-r003 on the page\n## Likely mistakes\n- x\n## Exit\nq\n"
+                "## 10-minute version\nr001\n")
         key = d / "prep" / "2026-11-12.tutor-only.md"
         write_text(d / "prep" / "2026-11-09.tutor-only.md", base)  # a legacy key with no Format line
         write_text(key, base)
@@ -3273,9 +4866,10 @@ def selftest_fsrs(p: argparse.ArgumentParser) -> None:
         run(day0, "review", "result", rid, "pass")
         h = row(rid)["history"][-1]
         assert (h["result"], h["grade"]) == ("pass", "good") and 6 <= row(rid)["interval"] <= 8, h
-        run(day0 + dt.timedelta(days=2), "review", "result", rid, "fail")
+        waited = row(rid)["interval"]  # graded on its due day: an early grade is refused (pilot fixes, 2026-12-12)
+        run(day0 + dt.timedelta(days=waited), "review", "result", rid, "fail")
         h, r = row(rid)["history"][-1], row(rid)
-        assert (h["result"], h["grade"], h["elapsed_days"], r["lapses"], r["state"]) == ("fail", "again", 2, 1, "relearning"), (h, r)
+        assert (h["result"], h["grade"], h["elapsed_days"], r["lapses"], r["state"]) == ("fail", "again", waited, 1, "relearning"), (h, r)
 
         # Repeated goods on the due day: intervals grow strictly until the item retires (> 120 days).
         rid, day, ivls = add(), day0, []
@@ -3314,8 +4908,14 @@ def selftest_fsrs(p: argparse.ArgumentParser) -> None:
         assert "vocab" in line and LEECH_NOTE in line, listing
         assert LEECH_NOTE in run(day, "status")
         lapses = row(rid)["lapses"]
-        run(day, "review", "result", rid, "again")  # a same-day re-fail in relearning is the same lapse
-        assert row(rid)["lapses"] == lapses and row(rid)["history"][-1]["elapsed_days"] == 0
+        try:  # a second grade the same day is a duplicate, refused (pilot design, 2026-12-12)
+            with contextlib.redirect_stdout(io.StringIO()):
+                run(day, "review", "result", rid, "again")
+            raise AssertionError("a second grade on the same day must be refused")
+        except SystemExit as e:
+            assert "already recorded" in str(e.code), e.code
+        same = dict(row(rid))
+        assert fsrs_review(same, "again", day)["elapsed_days"] == 0 and same["lapses"] == lapses  # same lapse
 
         # Retry after a miss and reteaching (Astra borrow review, 2026-11-09): history only; the miss stands.
         rid, day = add(), day0
@@ -3378,6 +4978,8 @@ def build_parser() -> argparse.ArgumentParser:
     for name in ("prep-check", "ready-check"):
         x = sub.add_parser(name); x.add_argument("slug"); x.add_argument("date", nargs="?")
         x.add_argument("--date", dest="date_opt"); x.add_argument("--page", help="the study page (default: meta page, else newest .html)")
+        x.add_argument("--run-date", help="the day the session actually runs (start of a session: today); the review "
+                       "selection is checked against the queue on that day (default: the booked date)")
 
     x = sub.add_parser("coverage", help="a topic's coverage ledger (coverage.md): what is owed; --done stamps rows")
     x.add_argument("slug"); x.add_argument("--date", help="the session's date (default: today)")
@@ -3387,6 +4989,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="draw the main activity of the session prepared for --date by lot among the outcome rows "
                         "(weighted by how overdue each is); recorded in picks.jsonl and not redrawn (f139)")
     x.add_argument("--repick", metavar="WHY", help="draw again for --date and record the reason")
+    x.add_argument("--evidence", metavar="WHERE", help="with --done on a baseline row: where its first answers, time "
+                   "and provenance are kept (written under '## Baseline samples' in the ledger)")
 
     t = sub.add_parser("topic").add_subparsers(dest="action", required=True)
     x = t.add_parser("new"); x.add_argument("slug"); x.add_argument("--type", choices=TYPES, required=True); x.add_argument("--goal")
@@ -3394,8 +4998,6 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--minutes", type=int, required=True); x.add_argument("--task", required=True)
     x.add_argument("--slot", choices=("morning", "evening"))
     x.add_argument("--at", help="pin a one-off start time HH:MM, outside the slots")
-    x.add_argument("--mode", choices=MODES, help="page: a study page under the full gate; source: a vetted source, "
-                   "a brief and plain questions, no page, only when the owner asks for it (default: page, f103)")
     x = t.add_parser("prep"); x.add_argument("slug"); x.add_argument("--status", choices=("ready", "blocked"), required=True); x.add_argument("--note")
     x.add_argument("--date", help="which booked session (default: the earliest)"); x.add_argument("--slot", choices=("morning", "evening"))
     x.add_argument("--override", help="mark ready although ready-check fails; recorded on the session")
@@ -3412,15 +5014,31 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--target", help="the word(s) a vocab item is after, comma-separated; prep-check fails a vocab "
                    "item without one, a prompt that contains it, and a prompt with no forcing form (f111)")
     x.add_argument("--allow-soon", metavar="WHY", help=f"permit a first due date sooner than {MIN_GAP_DAYS} days (recorded)")
+    x.add_argument("--supersedes", metavar="ID", help="this item is a part of a superseded combined item (fresh "
+                   "schedule; nothing is copied from it)")
     x = r.add_parser("result"); x.add_argument("id"); x.add_argument("outcome", choices=(*GRADES, *GRADE_ALIASES)); x.add_argument("--note")
     x.add_argument("--retry", action="store_true",
                    help="a repair attempt after today's graded miss and reteaching: history only, schedule unchanged")
+    x.add_argument("--correct", metavar="WHY", help="replace today's first-attempt grade or ungraded record (a cue "
+                   "gave the answer, the delivery failed): the old record is kept, marked voided. A new grade is "
+                   "refused for an item retired, superseded, not due, met in the last 2 days or already graded today")
+    x = r.add_parser("ungraded", help="no grade for today's attempt (answer shown, target avoided, broken prompt, "
+                     "delivery failed, assistance unknown): the date stays; today's grade, if any, is undone")
+    x.add_argument("id"); x.add_argument("--why", required=True)
+    x.add_argument("--exposed", action="store_true", help="the owner saw the answer (the page or earlier feedback "
+                   "gave it): the item waits 2 days like after a check; without it nothing delays the item")
+    x = r.add_parser("supersede", help="close a combined item as a record (history and schedule kept) before its "
+                     "parts are added with review add --supersedes")
+    x.add_argument("id"); x.add_argument("--why", required=True)
     x = r.add_parser("list"); x.add_argument("--due", action="store_true"); x.add_argument("--topic")
+    x.add_argument("--date", help="with --due: the run date (default today)")
+    x.add_argument("--budget", type=float, metavar="MIN", help="with --due: the review minutes of the session; prints "
+                   "the selection that fits, in order, and a Reviews: line")
     x = r.add_parser("defer"); x.add_argument("id"); x.add_argument("--to", help=f"new due date (>= last check + {MIN_GAP_DAYS} days)")
     x = r.add_parser("edit", help="rewrite an item's prompt/criterion or name its target; schedule and history "
                      "unchanged (old text kept)")
     x.add_argument("id"); x.add_argument("--prompt"); x.add_argument("--criterion")
-    x.add_argument("--target", help="the word(s) the item is after, comma-separated")
+    x.add_argument("--target", help="the one word a vocab item is after; a graded item keeps its word")
 
     x = sub.add_parser("plan"); x.add_argument("--days", type=int, default=7); x.add_argument("--now")
     c = sub.add_parser("cal").add_subparsers(dest="action", required=True)
@@ -3430,10 +5048,17 @@ def build_parser() -> argparse.ArgumentParser:
     f = sub.add_parser("feedback").add_subparsers(dest="action", required=True)
     x = f.add_parser("add"); x.add_argument("text"); x.add_argument("--source", choices=("owner", "tutor"), default="owner"); x.add_argument("--topic")
     x.add_argument("--rule", help="cluster slug (see feedback rules / references/recurring-feedback.md)")
+    x.add_argument("--escaped", help="the gate the failure got past (a script, the reader, the key, a rule applied by hand)")
     x = f.add_parser("list"); x.add_argument("--all", action="store_true")
-    x = f.add_parser("tag"); x.add_argument("id"); x.add_argument("--rule", required=True)
-    f.add_parser("rules")
+    x = f.add_parser("tag"); x.add_argument("id"); x.add_argument("--rule"); x.add_argument("--escaped")
+    x = f.add_parser("rules", help="rules by count; per check: caught / got past"); x.add_argument("--brief", action="store_true")
+    x = f.add_parser("caught", help="a check stopped something: evidence that it works")
+    x.add_argument("id"); x.add_argument("--note", required=True)
+    x = f.add_parser("report", help="one local HTML page for the owner"); x.add_argument("--out")
     x = f.add_parser("resolve"); x.add_argument("id"); x.add_argument("--change", required=True)
+    x.add_argument("--escaped", help="the gate it got past, when not yet on the row")
+    x.add_argument("--replaces", nargs="+", help="check entries (row ids) of the same rule that this check replaces")
+    x.add_argument("--extends", help="why none of the failed checks of the rule is replaced by this one")
     g = x.add_mutually_exclusive_group()
     g.add_argument("--check", help="the script/check that now enforces it (must name an existing file)")
     g.add_argument("--no-check-possible", help="why no script can check it (it goes on the session-start checklist)")
@@ -3461,9 +5086,10 @@ def dispatch(st: State, args, now: dt.datetime) -> None:
     elif args.cmd == "topic":
         cmd_topic(st, args, now)
     elif args.cmd == "review":
-        cmd_review(st, args, today)
+        with reviews_lock(st):
+            cmd_review(st, args, today)
     elif args.cmd == "feedback":
-        cmd_feedback(st, args, today)
+        cmd_feedback(st, args, today, now)
     elif args.cmd == "stamp":
         cmd_stamp(st, args, today)
     elif args.cmd == "coverage":

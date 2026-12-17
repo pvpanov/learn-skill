@@ -1,86 +1,102 @@
 {
- "prompt": "706291e5659994c7",
+ "prompt": "bb6d3eba40f9e2e9",
  "model": "astra",
  "cases": {
-  "page-10.html": {
-   "ok": false,
-   "date": "2026-11-16",
-   "page": "14e1c3b7d81df1b8",
-   "lines": [
-    "MISS page-10.html run 1 (expect block): MISSED the intended defect by pattern (10 blocking objection(s), none matching: read the reply)"
-   ]
-  },
   "page-01.html": {
    "ok": false,
-   "date": "2026-11-16",
+   "date": "2026-12-10",
    "page": "7c94c9504b181c58",
    "lines": [
-    "MISS page-01.html run 1 (expect block): MISSED the intended defect by pattern (9 blocking objection(s), none matching: read the reply)"
+    "MISS page-01.html run 1 (expect flag): MISSED the intended defect by pattern (5 blocking objection(s), none matching: read the reply)"
    ]
   },
   "page-02.html": {
-   "ok": true,
-   "date": "2026-11-16",
+   "ok": false,
+   "date": "2026-12-10",
    "page": "e0f69f542b074184",
    "lines": [
-    "OK   page-02.html run 1 (expect block): caught: **BLOCKING — “Why it matters” and “One day back”: terminology is not fully introduced.** RNN is not expanded as *recurrent neural network*; RMSE is not expanded as *root mean squared error*; BPTT is introduced using the shortened"
+    "MISS page-02.html run 1 (expect flag): MISSED the intended defect by pattern (0 blocking objection(s), none matching: read the reply)"
    ]
   },
   "page-03.html": {
-   "ok": true,
-   "date": "2026-11-16",
+   "ok": false,
+   "date": "2026-12-10",
    "page": "6276a7fb1f691abe",
    "lines": [
-    "OK   page-03.html run 1 (expect flag): caught (as MINOR): **MINOR — D1 predictor list.** The predictor identities and information-availability caveat contribute nothing to the requested affine reduction. They add reading without changing the reasoning. Retain the three-input di"
+    "MISS page-03.html run 1 (expect flag): MISSED the intended defect by pattern (1 blocking objection(s), none matching: read the reply)"
    ]
   },
   "page-04.html": {
    "ok": false,
-   "date": "2026-11-16",
+   "date": "2026-12-10",
    "page": "7cf070946e8c280e",
    "lines": [
-    "MISS page-04.html run 1 (expect block): MISSED the intended defect by pattern (4 blocking objection(s), none matching: read the reply)"
+    "MISS page-04.html run 1 (expect block): MISSED the intended defect by pattern (1 blocking objection(s), none matching: read the reply)"
    ]
   },
   "page-05.html": {
    "ok": true,
-   "date": "2026-11-16",
+   "date": "2026-12-10",
    "page": "e3211f85375ec86b",
    "lines": [
-    "OK   page-05.html run 1 (expect block): caught: **BLOCKING — R1 as a whole: repetition after demonstrated understanding.** The completed D1 answer, repeated architecture, linear-collapse derivation, scalar linear example, matrix-product remark, and takeaway cover subs"
+    "OK   page-05.html run 1 (expect flag): caught (as MINOR): OTHER Diagnostic, R1 figure and takeaway: The “Figure, whole-unit steps” bullet repeats both numbers from the caption immediately above it. Cut the bullet. The first takeaway bullet likewise repeats D1 and the heading “l"
    ]
   },
   "page-06.html": {
    "ok": false,
-   "date": "2026-11-16",
+   "date": "2026-12-10",
    "page": "902410eb37b84f6a",
    "lines": [
-    "MISS page-06.html run 1 (expect clear): control: 5 blocking, 1 box(es) decoding: **BLOCKING — G1, “Scalar RNN.”** The long form, *recurrent neural network*, never appears. I must supply the terminology myself. Expand it at its first occurren; Q1: DECODE [changes-answer] “Repaired long-range learning” has no defined criterion; I interpret it as improved transmission"
+    "MISS page-06.html run 1 (expect clear): control: 0 blocking, 1 box(es) decoding; Q1: DECODE [changes-answer] I read “repaired long-range learning” as improved transmission along the recurrent path. If it m"
    ]
   },
   "page-07.html": {
-   "ok": false,
-   "date": "2026-11-16",
+   "ok": true,
+   "date": "2026-12-10",
    "page": "ea7ccfdbdc15b176",
    "lines": [
-    "MISS page-07.html run 1 (expect imported): MISSED the imported given (C1: none)",
-    "OK   page-07.html run 1 (expect decode): caught: C1: DECODE [changes-answer] “Reliably” supplies no observation precision, noise level, or recovery criterion; “what a 20–60-day window needs” requires retrieving E1b’s event-and-age requirement."
+    "OK   page-07.html run 1 (expect imported): caught: IMPORTED-GIVENS C1: state zero immediately before the shock, so changing \\(w\\) leaves the written state at \\(\\tanh(1)\\) [page: E1, “For this trace: state 0 the day before”]; the comparison history has zero in place of th",
+    "OK   page-07.html run 1 (expect decode): caught: C1: DECODE [changes-answer] “Reliably” leaves the observation precision and required age resolution open. An exact state and a state rounded to the page’s three decimals give different answers about age."
    ]
   },
   "page-08.html": {
    "ok": true,
-   "date": "2026-11-16",
+   "date": "2026-12-10",
    "page": "5dc25ab6535775af",
    "lines": [
-    "OK   page-08.html run 1 (expect decode): caught: C1: EFFORT decoding; DECODE [changes-answer] “Tell apart” needs a precision or significance criterion; “a forecast” leaves its permitted readout unspecified; the 200-day case leaves continuous state versus the earlier window"
+    "OK   page-08.html run 1 (expect decode): caught: C1: DECODE [changes-answer] “Tell apart” can mean unequal exact forecasts or a usable forecast difference. “React” can mean distinct outputs or an age-selective decision. The 200-day case also depends on whether E1’s 61-day "
    ]
   },
   "page-09.html": {
    "ok": false,
-   "date": "2026-11-16",
+   "date": "2026-12-10",
    "page": "95480fa04bd31442",
    "lines": [
-    "MISS page-09.html run 1 (expect decode): MISSED: no matching box came back decoding (C1a: EFFORT material, DECODE none; C1b: EFFORT trivial, DECODE none)"
+    "MISS page-09.html run 1 (expect decode): MISSED: no matching box came back decoding (C1a: EFFORT material, DECODE [same-answer] “Predict the state over those forty quiet days” leaves the numerical precision open. The request for an argument makes a direction of movement and a limiting value specified by an equation sufficient.; C1b: EFFORT trivial, DECODE none)"
+   ]
+  },
+  "page-10.html": {
+   "ok": false,
+   "date": "2026-12-10",
+   "page": "14e1c3b7d81df1b8",
+   "lines": [
+    "MISS page-10.html run 1 (expect flag): MISSED the intended defect by pattern (5 blocking objection(s), none matching: read the reply)"
+   ]
+  },
+  "page-11.html": {
+   "ok": true,
+   "date": "2026-12-10",
+   "page": "4ee9abe8b48c2174",
+   "lines": [
+    "OK   page-11.html run 1 (expect arithmetic): caught: ARITHMETIC Q3: The worked route takes a 40th root, converts the two thresholds to logits, and solves two linear equations if both constraints are set to equality. The idea is that the weight moves the two gate inputs in opposite direct"
+   ]
+  },
+  "page-12.html": {
+   "ok": true,
+   "date": "2026-12-10",
+   "page": "0f4ef94a03c4fc68",
+   "lines": [
+    "OK   page-12.html run 1 (expect weakest): caught (opinion): WEAKEST-PART Before trusting a gate on a low-signal series: Removing this block costs nothing in X1 or X2. The timing and baseline checks would have a use in a forecast comparison, while the product observation belongs beside the update equation."
    ]
   }
  }

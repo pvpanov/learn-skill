@@ -16,7 +16,7 @@
   --bg: #12181b; --surface: #1a2226; --fg: #e3e9ec; --muted: #9aa8b0; --line: #2c373d;
   --accent: #5cc2cc; --accent-soft: #173438; color-scheme: dark }
 body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--body); }
-.wrap { max-width: 46rem; margin: 0 auto; padding-block: 28px 64px;
+.wrap { max-width: 68rem; margin: 0 auto; padding-block: 28px 64px;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
   display: flex; flex-direction: column; gap: 28px; }
 h1, h2 { margin: 0; line-height: 1.25; text-wrap: balance; }
@@ -47,6 +47,14 @@ figcaption { color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
 table.cmp { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 table.cmp th, table.cmp td { border-top: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
 mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width: 100%; margin: 4px 0 !important; }
+/* wide column (owner, 2026-12-10, f152): the column uses the window; on a wide window the column and the
+   comment rail to its right are centred together, so notes still fit beside the text */
+@media (min-width: 1100px) {
+  .wrap { max-width: min(68rem, calc(100vw - 400px));
+    margin-left: max(0px, calc((100vw - min(68rem, 100vw - 400px) - 384px) / 2)); margin-right: auto; }
+}
+figure svg, figure img, figure canvas { max-width: min(100%, 46rem); }
+.point { margin: 0; font-size: 0.86rem; color: var(--muted); }
 </style>
 <script>window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, svg: { fontCache: 'global' } };</script>
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" defer></script>
@@ -81,8 +89,9 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width:
          ritual lines: the independent reader (test_student.py) judges whether the block is worth reading and
          whether a figure or formula is missing. Draw with currentColor (themes itself) and class="hl" for the
          one mark the caption points at; compute every plotted number.
-         Functional (check_explanations.py): block -> its .box.ask -> its check question (a .box.q), all before
-         the next block or the end of the section. -->
+         Functional (check_explanations.py): block -> its check question (a .box.q), before the next block or
+         the end of the section. Questions about a passage go in margin comments: data-comments="on" on the
+         script tag at the end of this file puts a Comment button beside every data-explain block. -->
     <div class="box" data-explain="S1">
       <p>The problem this block solves, as the owner would put it. One line; the heading can do this job instead.</p>
       <p>One small case with actual numbers: here a quantity that keeps \(0.72\) of itself per day.</p>
@@ -107,18 +116,14 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width:
         <li>A consequence the owner can use or check. Leave it out when the steps already said it: nothing is on the page for form.</li>
       </ul>
     </div>
-    <div class="box ask">
-      <span class="kind">Ask about this</span>
-      <p>Anything unclear or worth going deeper on in S1? Ask here; the answer appears under this box.</p>
-      <textarea data-q="Ask: S1" aria-label="Question about S1"></textarea>
-    </div>
     <!-- The block's check: a question that would show whether S1 was misunderstood ("anything unclear?" only helps
          a learner who already knows what they missed). Not trivial for this learner, and not one that pre-empts
          a later question. The stem carries its own givens (initial state, parameter values, what is held fixed)
          and states the information available, the one decision required and one requested output. -->
     <div class="box q">
       <span class="kind">S1 check</span>
-      <div class="part"><p>Givens, restated here. The one decision the block's idea settles, on a case the block did not work through. The one output wanted (a number, a ranking, yes or no with a one-sentence reason).</p>
+      <div class="part"><p class="point">Point: what answering this is for, in one line, without the answer.</p>
+        <p>The ask first: the one output wanted (a ranking, yes or no with a one-sentence reason, a condition in symbols), on a case the block did not work through. Then the givens, restated here.</p>
         <textarea data-q="S1 check" aria-label="Answer to the S1 check"></textarea></div>
     </div>
   </section>
@@ -127,7 +132,8 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width:
     <span class="eyebrow">Activity</span>
     <div class="box q">
       <span class="kind">Q1 · Application</span>
-      <p>Stem shared by the parts (sent with each part's answer).</p>
+      <p class="point">Point: what the learner is meant to take from this question (a calculation only when it is itself the thing to learn, and then say so here).</p>
+      <p>What the parts ask, in one sentence; then the stem they share (sent with each part's answer).</p>
       <div class="eg">A concrete example first.</div>
       <div class="part"><p><strong>(a)</strong> First sub-question.</p>
         <textarea data-q="Q1a" aria-label="Answer to Q1 (a)"></textarea></div>
@@ -138,4 +144,4 @@ mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; max-width:
   </section>
 </div>
 
-<script src="submit-to-tutor.js" data-drafts="topic-sheet-YYYY-MM-DD"></script>
+<script src="submit-to-tutor.js" data-drafts="topic-sheet-YYYY-MM-DD" data-comments="on"></script>

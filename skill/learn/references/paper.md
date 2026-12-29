@@ -9,6 +9,21 @@ aim.
 - **Other science:** curiosity. Pick 2–3 simple things and understand them deeply, not the whole
   paper.
 
+## Choose the session scope upfront (`f170`)
+
+Before building the page, choose one explicit scope for this paper or talk (and say which in the key and page header):
+
+| Scope | When to use | Page structure |
+| --- | --- | --- |
+| **Whole argument & why it matters** (`f170`) | First encounter with a paper or talk when the owner wants the big picture, problem stake, and how the parts fit together | Problem stake in the owner's domain → central tension / what breaks → how the paper's 2–3 moves resolve it → where the claim stops holding → one changed-case decision |
+| **Mechanism-first** | Understanding how a specific architecture, loss, estimator or derivation actually works | Concrete failure of the simpler method → step-by-step causal chain with computed numbers, defining formulas and figure → short `[above]` check-ins at each jump → one changed-case exit |
+| **Claim & evidence audit** | Judging whether empirical results, benchmarks or ablations actually establish the headline claim | Pre-reading predictions → claim-by-claim support tags (`O`/`M`/`I`/`S`) and figure interrogation → confident-wrong misreading check → one changed-setting decision |
+
+Start with the problem the paper might help the owner solve. Before assigning each paragraph, equation
+or figure, locate it precisely, say what it contains and explain how it bears on that problem. If the
+equation only defines a quantity already understood, skip it. An opening motivation alone does not
+explain why the reader should follow each detour (`f168`, `f170`, `f175`).
+
 ## Source discipline
 
 - Work from the actual text: a PDF or arXiv link the owner gives, or one you fetch. Quote it with a
@@ -77,16 +92,10 @@ mechanism is understood.
 overstated claim, a missing baseline. Never fabricate a quote, number or result and attribute it to
 the paper.
 
-## Exit test
+## Exit test (one response, not stacked)
 
-A short decision memo, answer-first, about 5 lines:
-- Would I use this for X?
-- What does that depend on?
-- What is the weakest link?
-- What would change my mind?
-
-Then one transfer question: the claim in a changed setting (a different data size, distribution
-shift, domain, or a cost that matters to them). They defend their answer under attack.
+Finish with **one consequential response** (`SKILL.md`, Session shape)—never a 5-line decision memo *plus* a separate transfer question on top:
+- Pose a **changed setting** that matters to the owner's work (a different data regime, execution cost, distribution shift, or broken assumption) where the naive reading of the paper misleads, and have the owner decide **whether/how to use the paper's idea there, what condition decides it, and what would falsify that call**.
 
 ## Review items worth adding
 

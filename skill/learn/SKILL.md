@@ -1,6 +1,6 @@
 ---
 name: learn
-description: Tutor the owner through a practical skill (piano, guitar and voice, communication), a research paper, or a concept or mechanism. Sessions build understanding first (explanation, worked examples, guided reading) and make the owner reason with it, with immediate feedback and spaced review of recent material. Use when the owner says "learn <topic>", asks to study, practise or read a paper together, asks what to study or watch next, or answers a due review.
+description: "Tutor practical skills (piano, guitar, voice, communication), papers, or concepts with explanations, worked examples, feedback, and spaced review. Use for 'learn <topic>', studying, practising, or answering due reviews."
 family: learning
 harness: any
 ---
@@ -28,6 +28,7 @@ This file holds what a running session needs. Everything else is read when its w
 | Writing or changing anything the owner reads on a page: an explanation, a figure, a question, a side-question unit | `references/authoring.md` |
 | Building or publishing a page; a Submit, verdict or notification that does not behave as "Checks go on a page" says; a drill on a cheaper model | `references/pages.md` |
 | After the slot: acting on feedback about the tutoring, the feedback queue, a script's options, the calendar | `references/maintenance.md` |
+| A topic whose words go to Anki (listed in `$LEARN_HOME/anki.json`): adding a word, prep, cutover, rollback | `references/anki.md` |
 | Why a rule exists (research basis, reviews, the owner's words) | `references/design-notes.md`, `references/recurring-feedback.md`, `references/evidence.md` |
 
 Those four files were moved out of this one unchanged on 2026-11-16: it had reached 63 KB and its rules were
@@ -61,6 +62,8 @@ the owner.
    one enabled answer box of its own; due items not selected keep their dates and stay in the queue, off the page.
    About 5 minutes of a 45-minute session, chosen for today's objective, unless review is the agreed purpose;
    Dutch: at most 9 minutes of 30 for all reviews, repairs included (`references/practical.md`).
+   On a topic whose words go to Anki, word checks are not on the page: Anki schedules them, and the hard words
+   `prep-check` lists are met again in a fresh context in the main activity (`references/anki.md`).
    **Grade the owner's first, unaided attempt** at the item's target, once, with
    `review result <id> again|hard|good|easy`:
    - `again`: a valid unaided attempt that is wrong, blank or needed content help (a hint asked before attempting
@@ -195,26 +198,34 @@ the owner.
 - **Label evidence** as measured or inferred, and say plainly when the tools cannot judge something
   (`references/evidence.md`).
 
-### Example first, everywhere
+### Example and stake first; compact connected explanations
 
 Every block of theory (explanation, reading brief, page section, formula) opens with or runs alongside a
-concrete example or analogue from the owner's world that shows why it matters to them; the general statement
-follows or is interleaved. Without that the owner loses the "why learn this" and drifts. Applies to every
-topic type, not only explain-and-verify.
+concrete problem, decision, or analogue from the owner's world that shows why it matters to them; the general
+statement follows or is interleaved. At each new step explain what remains unresolved and how this step
+helps. Check each reading assignment on its own, in chat as well as on pages. Can the reader tell what
+they will find there and why it matters to their question? Cut anything that fails this test (f175).
 
 What an explanation has to do, wherever it is written (page, verdict, chat answer, reading brief); the full
-criteria with their reasons are in `references/authoring.md`, read before writing page content:
+criteria and contrasts are in `references/authoring.md`, read before writing page content:
 
-- notes, not essays: short lines, lists, fragments; every step of the reasoning present, each term defined
-  before use;
-- a section opens with what is in hand and what is computed next, in the page's own symbols; no negated
-  abstraction ("X is not yet Y");
-- an abbreviation is spelled out where it first appears, unless the owner uses it themselves;
-- where the content is mathematical, every symbol and named quantity gets both at first use: the intuitive
-  line and the defining formula (`gamma := sup_z |phi'(z)|`); neither replaces the other;
-- a figure, a displayed formula or a worked example with computed numbers wherever the mechanism needs one; a
-  mechanism told only in words is a defect;
-- nothing is there to satisfy a check; pitched at this owner; one set of numbers throughout.
+- **compact connected reasoning, not stripped fragments or padded essays:** write short full sentences that keep
+  causal links (`because`, `so`, `but`) intact so each claim visibly follows from the one before it; use bullet
+  lists only for genuinely parallel items or numbered sequence steps, never by stripping the connecting prose out
+  of an argument;
+- **show what breaks before naming the repair:** before introducing a new gate, loss, bound or architectural
+  piece, show in one concrete step why the simpler alternative already in hand fails;
+- **open each section with what is in hand and the question it settles next,** in the page's own symbols; no
+  negated abstraction ("X is not yet Y") and no ritual `"Why:"` label that merely renames a conclusion;
+- spell out every abbreviation where it first appears, unless the owner uses it themselves;
+- in explanations, worked examples, verdicts and chat, introduce quantities by name and symbol with the
+  defining formula beside the intuitive line (`gamma := sup_z |phi'(z)|`). State the relations and assumptions
+  that matter, including what stays fixed. Give numbers afterward only for magnitude, a numerical procedure
+  or a result. Do incidental arithmetic for the owner unless the calculation itself is the skill (Q1);
+- prepare a computed figure, displayed formula or worked example wherever the mechanism needs one;
+- **paired edit test:** cut throat-clearing, repetition of home-ground prerequisites and decorative filler, while
+  keeping domain motivation, failed alternatives, assumption reminders and causal bridges; one set of computed
+  numbers throughout.
 
 Formal proofs only when the owner asks.
 
@@ -236,14 +247,17 @@ checklist: pick depth from what they've already shown, and give a bare definitio
 they need (expertise reversal).
 1. **Central distinction and mechanism,** contrasted with what they know. Add only the
    prerequisites they need; skip what the reading will teach, but never a prerequisite.
-2. **One example that actually shows the concept** (not one solvable by recall). Lead with it: put the
-   worked example before the general statement and formulas, or interleave them, never only at the end.
+2. **One example that actually shows the concept** (not one solvable by recall). Lead with a concrete
+   case in named symbols and the relations that matter. Put computed numbers after the symbolic form.
+   Give the general statement alongside the case or after it.
 3. **An analogy from their domain only with its precise limitation;** use contrasting cases when
    the boundary matters. Connect example → abstraction → their case.
 4. **Check with a question the concept decides,** built only on what you've taught or stated as an
    assumption. The question standard, in full in `references/authoring.md` (read it before writing a question):
-   - the givens determine the answer, and the stem carries them (a value stated elsewhere on the page is
-     restated or pointed to by name and place);
+   - the givens determine the answer: cold review boxes carry every given in their own stem, while an adjacent
+     check-in or exercise may rely directly on the explanation block immediately above (`[above]`) without
+     re-dumping its formulas or worked totals in a bloated `Given:` footer (state only the changed condition,
+     what is held fixed, and any distant value by name and place);
    - the stem leaves no doubt about what is to be produced: one output and the standard it is judged by,
      stated mathematically where the content is mathematical;
    - the key says in one sentence what understanding the question checks (`Checks:`); if that sentence cannot
@@ -341,7 +355,9 @@ Passing it is provisional; later use in a changed situation is the evidence that
    right, even with a refinement noted in `--error`, pass `--first-due-days 3` or more. A first due date
    sooner than 2 days is refused unless `--allow-soon "<why>"` is given (it is recorded on the item).
    **One target per item:** a `vocab` item names one word (`review add` and `edit` refuse a second; a practised
-   item keeps its word), so a miss on one word grades only that word. While more than one review block is due
+   item keeps its word), so a miss on one word grades only that word. On an Anki topic a `vocab` item also takes
+   `--answer "<the word, with its article>"` (its learner-facing card; `--tutor-only "why"` keeps it here) and is
+   handed to Anki (`references/anki.md`). While more than one review block is due
    (a ledger with `Review-minutes:`), `review add` takes only new consequential errors and unknown words
    (`--error`). Old combined items: `references/practical.md`. An older idea comes back in a changed situation
    where using it makes a difference (`references/prepare.md`), not as a combined card.
@@ -352,7 +368,7 @@ Passing it is provisional; later use in a changed situation is the evidence that
    the next key's `prep-check` fails while the ledger is older than the last session. Rows are owed by sessions,
    counted as `### <date>` headings in `log.md`: a sitting that stopped before its main activity is logged as
    `### Session N, sitting 1: <date>` so that it is not counted as one.
-4. **Next session.** `python $S/learn.py topic next <slug> --date <day> --minutes <n> --task "<concrete task>" [--slot morning|evening]`,
+4. **Next session.** `python $S/learn.py topic next <slug> --date <day> --minutes <n> --task "<concrete task>" [--page <page.html>] [--slot morning|evening]`,
    then **prepare it now** (`references/prepare.md`). Booking drops the session just run (any whose start has
    passed). Several sessions can be booked ahead, e.g. a weekend evening after the morning, or the next
    weekday; `topic prep --date D [--slot]` marks one of them. For a one-off time outside the slots, add
@@ -432,7 +448,8 @@ Simulations and analysis run on the owner's desktop:
 
 ## Scripts
 
-`learn.py` (state: `status`, `topic`, `review`, `prep-check`, `ready-check`, `feedback`, `selftest`),
+`learn.py` (state: `status`, `topic`, `review`, `prep-check`, `ready-check`, `feedback`, `anki`, `selftest`),
+`anki_bridge.py` (run by Anki's own Python for `learn.py anki`),
 `check_page.py`, `check_explanations.py`, `test_student.py`, `render_check.py`, `midi_compare.py`,
 `midi_capture.py`. What each one checks, and its options: `references/maintenance.md` ("Scripts").
 Assets (`<this skill>/assets/`): `submit-to-tutor.js` (the shared per-answer Submit, published as a supporting

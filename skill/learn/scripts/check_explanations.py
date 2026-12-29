@@ -179,7 +179,7 @@ class Explain(HTMLParser):
             ab = next((x["ask"] for x in reversed(self.stack) if x["ask"]), None)
             if ab:
                 ab.ask = "ok"
-        if e["q"] or (tag == "textarea" and "data-q" in a and not a["data-q"].strip().lower().startswith("ask:")):
+        if tag == "textarea" and "data-q" in a and not a["data-q"].strip().lower().startswith("ask:"):
             if not self.cur and not self.flag("skip"):
                 for b0 in self.unchecked:
                     b0.check = True
@@ -262,6 +262,11 @@ class Explain(HTMLParser):
         if self.flag("skip"):
             return
         b = self.cur
+        if not b and self.flag("q") and data.strip() and self.unchecked:
+            # A closed check (.box.q whose textarea was replaced by the worked answer prose) counts; an empty .box.q does not.
+            for b0 in self.unchecked:
+                b0.check = True
+            self.unchecked = []
         pos = data.find(DISPLAY)
         if pos >= 0 and not b and not self.flag("q"):
             box = next((e["line"] for e in reversed(self.stack) if e["tag"] in ("div", "section")),
@@ -358,7 +363,8 @@ def number_before_symbol(src: str) -> list[tuple[str, str]]:
     return out
 
 
-COMMENTS_RE = re.compile(r'''(?is)<script\b(?=[^>]*\bsrc="[^"]*submit-to-tutor\.js")(?=[^>]*\bdata-comments="on")[^>]*>''')
+# Margin comments are on unless the tag says data-comments="off" (default on since 2026-12-19).
+COMMENTS_RE = re.compile(r'''(?is)<script\b(?=[^>]*\bsrc="[^"]*submit-to-tutor\.js")(?![^>]*\bdata-comments="off")[^>]*>''')
 
 
 def scan(text: str, kind: str = "", need_check: bool = True) -> tuple[list[str], list[str], list[Block]]:
@@ -389,7 +395,7 @@ def scan(text: str, kind: str = "", need_check: bool = True) -> tuple[list[str],
             continue
         for sym, num in number_before_symbol(text[b.start:b.end]):
             warns.append(f"WARN {tag} {num} is used bare in a formula before {sym} = {num} names it: write the "
-                         f"formula with {sym} from the start and attach the value (authoring.md, \"The symbol "
+                         f"formula with {sym} from the start and give its value after the symbolic form if a value is needed (authoring.md, \"The symbol "
                          "comes before its number\")")
         for f in b.figures:
             if not f["graphic"] and not f["table"]:
@@ -750,7 +756,8 @@ CHECKS = page(
     "<section>" + blk("C3", WHY, check=False) + "</section>" + NL
     + '<section><div class="box q"><textarea data-q="Q9"></textarea></div></section>' + NL,
     blk("C4", WHY, check=False) + '<div class="box q"><p>Done. The answer was 0.72.</p></div>' + NL,
-    blk("C5", WHY, check=False) + '<textarea data-q="C5 check"></textarea>' + NL)
+    blk("C5", WHY, check=False) + '<textarea data-q="C5 check"></textarea>' + NL,
+    blk("C6", WHY, check=False) + '<div class="box q"></div>' + NL)
 # The page-level figure rule: explanation blocks and not one drawn figure, concept and paper topics only.
 NOFIG = page(blk("A", WHY + EX + tex("a = b", True)), blk("B", WHY + "<ul><li>" + P_SHORT + "</li></ul>"))
 
@@ -784,10 +791,10 @@ def selftest() -> int:
             ok = False
             print("selftest: block source slice is wrong: " + repr(src[:40]) + " ... " + repr(src[-40:]))
         # Margin comments replace the Ask box: the same block with no Ask box passes when the page's script tag
-        # carries data-comments="on" (owner, 2026-12-09), and fails when it does not.
+        # leaves them on (owner, 2026-12-09; default on since 2026-12-19), and fails with data-comments="off".
         bare = blk("M", WHY + EX + FIG, ask=False)
         f_on, _, _ = scan(page(bare) + '<script src="submit-to-tutor.js" data-drafts="k" data-comments="on"></script>')
-        f_off, _, _ = scan(page(bare) + '<script src="submit-to-tutor.js" data-drafts="k"></script>')
+        f_off, _, _ = scan(page(bare) + '<script src="submit-to-tutor.js" data-drafts="k" data-comments="off"></script>')
         if any("Ask" in x for x in f_on) or not any("not directly followed" in x for x in f_off):
             ok = False
             print("selftest: margin comments should replace the Ask box, and only they:", f_on, f_off)
@@ -805,12 +812,12 @@ def selftest() -> int:
         if rc == 0 or missing:
             ok = False
             print(f"selftest: broken page rc={rc}, missing {missing}:" + NL + out)
-        # Every block needs a check question before the next block or the end of its section.
+        # Every block needs a check question before the next block or the end of its section (an empty .box.q fails).
         cfails = [f for f in scan(CHECKS)[0] if "no check question" in f]
         got = sorted(f.split('data-explain="')[1].split('"')[0] for f in cfails)
-        if got != ["C1", "C2", "C3"] or len(scan(CHECKS)[0]) != 3:
+        if got != ["C1", "C2", "C3", "C6"] or len(scan(CHECKS)[0]) != 4:
             ok = False
-            print(f"selftest: check-question rule: want C1, C2, C3 to fail, got {got}: {scan(CHECKS)[0]}")
+            print(f"selftest: check-question rule: want C1, C2, C3, C6 to fail, got {got}: {scan(CHECKS)[0]}")
         # Page-level figure rule, by topic type.
         for kind, want in (("concept", True), ("paper", True), ("practical", False), ("", False)):
             fails, _w, _b = scan(NOFIG, kind)

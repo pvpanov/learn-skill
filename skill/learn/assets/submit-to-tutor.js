@@ -36,9 +36,12 @@
  * - A button[data-tutor-copy-all] copies every answer on the page.
  *
  * Comments in the margin (owner, 2026-12-09: "a comment functionality ... on the side of the screen, instead of
- * 'anything unclear' beneath each block"). Opt in with data-comments="on" on this script tag.
+ * 'anything unclear' beneath each block"). On by default since 2026-12-19 (owner: comments on every hosted
+ * learning page, on any piece of selected text); data-comments="off" on this script tag turns them off.
  * - Every [data-explain] block (and any [data-comment="<id>"] element) gets a small Comment button beside it; a
  *   text selection inside a block or a question box shows a Comment chip that quotes the selection.
+ * - A selection in any other text (paragraph, list item, heading, quote, table cell, caption) also gets the chip;
+ *   that element is the block, id "text-<hash of its text>", so the note finds it again after a reload.
  * - The note is sent like an answer: q = "Comment: <block id> #<n>", kind "comment", answer = the text plus
  *   [on: "<quoted selection>"]. A follow-up in the same thread is q = "<that q> /<k>".
  * - The tutor's reply is a verdict doc for that q (collection "verdicts" / serve_page.py verdict --q "<q>"); it
@@ -152,6 +155,7 @@
   }
 
   function failMessage(code) {
+    if (code === 'stale_page') return 'This question is from an older version of the page. Reload this tab (your typed drafts are saved).';
     if (code === 'no_comments') return 'Sending is not available in this view.';
     if (code === 'claude_unavailable') return 'No tutor session is listening right now.';
     if (code === 'consent_required') return 'Not sent: commenting from this page was not allowed.';
@@ -159,23 +163,70 @@
     return 'Sending failed (' + (code || 'error') + ').';
   }
 
+  var initialPageHash = null, staleBanner = null;
+  function showStaleBanner() {
+    if (staleBanner && staleBanner.isConnected) return;
+    staleBanner = document.createElement('div');
+    staleBanner.className = 'tutor-stale-banner';
+    staleBanner.setAttribute('role', 'alert');
+    staleBanner.style.cssText = 'position:sticky;top:0;z-index:80;display:flex;flex-wrap:wrap;gap:10px;align-items:center;' +
+      'justify-content:space-between;padding:10px 14px;margin:0 0 12px;background:var(--accent-soft,#e2f1f2);' +
+      'color:var(--fg,#1b2328);border:1px solid var(--accent,#0f6e78);border-radius:8px;font-size:.92rem;';
+    var msg = document.createElement('span');
+    msg.textContent = 'This study page was updated on disk. Reload to see the current version (your typed drafts are saved).';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Reload page';
+    btn.style.cssText = 'padding:6px 12px;font-size:.86rem;';
+    btn.addEventListener('click', function () { location.reload(); });
+    staleBanner.appendChild(msg);
+    staleBanner.appendChild(btn);
+    var root = document.querySelector('.wrap') || document.body;
+    if (root) root.insertBefore(staleBanner, root.firstChild);
+  }
+  function checkPageHash(ph) {
+    if (!ph) return;
+    if (!initialPageHash) { initialPageHash = ph; return; }
+    if (ph !== initialPageHash) showStaleBanner();
+  }
+
   var bars = {};   // q -> {b, h, s, bar, v}: the live controls (pages may re-render textareas)
   var state = {};  // q -> {msg, busy}: survives re-renders
   var hintCount = {}; // q -> number of hints requested this visit
   // A box has a fixed number of prepared hints (owner, 2026-12-10: "hints ahead of time - and a limited number of
   // them"). The local server reports it per box ({max, used} in /__tutor/state); elsewhere the box says it with
-  // data-hints="3". The button then reads "Hint 2 of 3" and is disabled after the last. No number: as before.
+  // data-hints="3". The button then reads "Hint 2 of 3" and is disabled after the last. Cold review boxes (rNNN /
+  // Review) measure recall without cues, so they show no Hint button unless prepared hints exist for that box.
   var hintInfo = {};
+  function isColdReview(q) { return /^(?:review\b|r\d{3,}\b)/i.test(String(q || '').trim()); }
+  function noHintBox(t, q) {
+    return !!(t.closest && t.closest('.ask')) || /^Ask\s*:/i.test(q) || t.hasAttribute('data-no-hint') ||
+      /^(?:recollection|roleplay|retake|log)$/i.test(t.getAttribute('data-kind') || '');
+  }
+  function hintEntry(q) {
+    if (hintInfo[q]) return hintInfo[q];
+    var id = docId(q);
+    for (var k in hintInfo) if (Object.prototype.hasOwnProperty.call(hintInfo, k) && docId(k) === id) return hintInfo[k];
+    return null;
+  }
+  function wantsHintNow(t, q) {
+    if (noHintBox(t, q)) return false;
+    if (!isColdReview(q)) return true;
+    var i = hintEntry(q);
+    return t.hasAttribute('data-hints') || t.hasAttribute('data-with-hint') || !!(i && i.max > 0);
+  }
   function hintMax(q) {
-    var i = hintInfo[q], x = bars[q];
+    var i = hintEntry(q), x = bars[q];
     if (i && i.max > 0) return i.max;
     var a = x && x.t ? parseInt(x.t.getAttribute('data-hints'), 10) : 0;
     return a > 0 ? a : 0;
   }
-  function hintUsed(q) { var i = hintInfo[q]; return Math.max(hintCount[q] || 0, i && i.used ? i.used : 0); }
+  function hintUsed(q) { var i = hintEntry(q); return Math.max(hintCount[q] || 0, i && i.used ? i.used : 0); }
   function paintHint(q) {
     var x = bars[q];
-    if (!x || !x.h) return;
+    if (!x) return;
+    if (!x.h && x.t && wantsHintNow(x.t, q)) attachHintButton(q);
+    if (!x.h) return;
     var max = hintMax(q), used = hintUsed(q);
     x.hDone = !!max && used >= max;
     if (!max) x.h.textContent = used ? 'Another hint' : 'Hint';
@@ -281,6 +332,7 @@
     });
     verdicts = next;
     showAllVerdicts();
+    syncReveals();
     renderComments();
   }
   function watchLocalVerdicts() {
@@ -293,6 +345,7 @@
         if (!st || !st.ok) return;
         localApi = true;
         hasDb = true;
+        checkPageHash(st.pageHash);
         applyVerdictDocs(st.verdicts || []);
         if (st.hints) { hintInfo = st.hints; Object.keys(bars).forEach(paintHint); }
         if (st.comments) mergeComments(st.comments);
@@ -306,6 +359,7 @@
           es.onmessage = function (ev) {
             try {
               var d = JSON.parse(ev.data || '{}');
+              if (d && d.pageHash) checkPageHash(d.pageHash);
               if (d && d.verdicts) applyVerdictDocs(d.verdicts);
             } catch (e) {}
           };
@@ -353,6 +407,43 @@
     target.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: detail }));
   }
 
+  function attachHintButton(q) {
+    var x = bars[q];
+    if (!x || x.h || !x.t) return;
+    var t = x.t;
+    var h = document.createElement('button');
+    h.type = 'button';
+    h.className = 'tutor-hint';
+    h.textContent = 'Hint';
+    h.style.cssText = 'background:transparent;color:var(--accent,#0f6e78);border:1px solid var(--line,rgba(127,127,127,.45));font-weight:500;';
+    x.bar.insertBefore(h, x.s);
+    x.h = h;
+    if (state[q]) h.disabled = state[q].busy;
+    h.addEventListener('click', function () {
+      var n = hintUsed(q) + 1, max = hintMax(q);
+      if (max && n > max) { paintHint(q); return; }
+      var draft = clean(t.value);
+      var reqText = 'Hint #' + n + (draft ? ' (draft so far: ' + draft + ')' : ' (blank - need a nudge)');
+      say(q, 'Requesting hint...', true);
+      send({ q: q, kind: 'hint', answer: reqText, question: questionText(t), el: anchorEl(t), newThread: t.getAttribute('data-thread') === 'new' })
+        .then(function (r) {
+          hintCount[q] = n;
+          say(q, hasDb ? 'Hint ' + n + (max ? ' of ' + max : '') + ' requested. It will appear here, under this box.'
+                       : 'Hint #' + n + ' requested in the comment thread on this box.');
+          paintHint(q);
+          if (verdicts[q]) { waiting[q] = true; showVerdict(q); }
+          fire(t, 'tutor-hint-requested', { q: q, hintNumber: n, draft: draft, text: r.text, threadId: r.threadId, el: t });
+        })
+        .catch(function (err) {
+          var code = err && err.code;
+          if (code === 'stale_page') { showStaleBanner(); say(q, failMessage(code), false); return; }
+          if (code === 'rate_limited') { say(q, 'Too many sends in a row: wait a minute, then press Hint again.'); return; }
+          say(q, '', false);
+          copyFallback(q, t, 'Hint #' + n + (draft ? ' (my draft: ' + draft + ')' : ' (please give me a nudge)'), failMessage(code));
+        });
+    });
+  }
+
   function wire(t) {
     if (t.__tutorWired) return;
     var q = t.getAttribute('data-q');
@@ -364,49 +455,16 @@
     }
     var bar = document.createElement('div'); bar.className = 'bar tutor-bar';
     var b = document.createElement('button'); b.type = 'button'; b.className = 'tutor-submit'; b.textContent = 'Submit to tutor';
-    var isAsk = !!(t.closest && t.closest('.ask')) || /^Ask\s*:/i.test(q) || t.hasAttribute('data-no-hint');
-    var h = null;
-    if (!isAsk) {
-      h = document.createElement('button');
-      h.type = 'button';
-      h.className = 'tutor-hint';
-      h.textContent = 'Hint';
-      h.style.cssText = 'background:transparent;color:var(--accent,#0f6e78);border:1px solid var(--line,rgba(127,127,127,.45));font-weight:500;';
-    }
     var s = document.createElement('span'); s.className = 'status'; s.setAttribute('role', 'status');
-    bar.appendChild(b); if (h) bar.appendChild(h); bar.appendChild(s);
+    bar.appendChild(b); bar.appendChild(s);
     var afterId = t.getAttribute('data-submit-after');
     var ref = (afterId && document.getElementById(afterId)) || t;
     ref.insertAdjacentElement('afterend', bar);
-    bars[q] = { b: b, h: h, s: s, bar: bar, v: null, t: t };
-    if (state[q]) { s.textContent = state[q].msg; b.disabled = state[q].busy; if (h) h.disabled = state[q].busy; }
+    bars[q] = { b: b, h: null, s: s, bar: bar, v: null, t: t };
+    if (wantsHintNow(t, q)) attachHintButton(q);
+    if (state[q]) { s.textContent = state[q].msg; b.disabled = state[q].busy; if (bars[q].h) bars[q].h.disabled = state[q].busy; }
     paintHint(q);
     showVerdict(q);
-
-    if (h) {
-      h.addEventListener('click', function () {
-        var n = hintUsed(q) + 1, max = hintMax(q);
-        if (max && n > max) { paintHint(q); return; }
-        var draft = clean(t.value);
-        var reqText = 'Hint #' + n + (draft ? ' (draft so far: ' + draft + ')' : ' (blank - need a nudge)');
-        say(q, 'Requesting hint...', true);
-        send({ q: q, kind: 'hint', answer: reqText, question: questionText(t), el: anchorEl(t), newThread: t.getAttribute('data-thread') === 'new' })
-          .then(function (r) {
-            hintCount[q] = n;
-            say(q, hasDb ? 'Hint ' + n + (max ? ' of ' + max : '') + ' requested. It will appear here, under this box.'
-                         : 'Hint #' + n + ' requested in the comment thread on this box.');
-            paintHint(q);
-            if (verdicts[q]) { waiting[q] = true; showVerdict(q); }
-            fire(t, 'tutor-hint-requested', { q: q, hintNumber: n, draft: draft, text: r.text, threadId: r.threadId, el: t });
-          })
-          .catch(function (err) {
-            var code = err && err.code;
-            if (code === 'rate_limited') { say(q, 'Too many sends in a row: wait a minute, then press Hint again.'); return; }
-            say(q, '', false);
-            copyFallback(q, t, 'Hint #' + n + (draft ? ' (my draft: ' + draft + ')' : ' (please give me a nudge)'), failMessage(code));
-          });
-      });
-    }
 
     b.addEventListener('click', function () {
       if (!clean(t.value)) { say(q, 'Write an answer first.'); return; }
@@ -420,10 +478,12 @@
                        : 'Sent to the tutor. The reply arrives in the comment thread on this box.');
           if (verdicts[q]) { waiting[q] = true; showVerdict(q); }
           if (t.hasAttribute('data-clear-on-send')) { t.value = ''; if (KEY) { delete saved[q]; persist(); } }
+          markRevealed(q, 'answered', true);
           fire(t, 'tutor-submitted', { q: q, answer: answer, text: r.text, threadId: r.threadId, el: t });
         })
         .catch(function (err) {
           var code = err && err.code;
+          if (code === 'stale_page') { showStaleBanner(); say(q, failMessage(code), false); return; }
           if (code === 'rate_limited') { say(q, 'Too many sends in a row: wait a minute, then press Submit again.'); return; }
           if (code === 'empty') { say(q, 'Write an answer first.'); return; }
           say(q, '', false);
@@ -433,7 +493,7 @@
   }
 
   // ---- Comments in the margin (data-comments="on"; see the header) ----
-  var CMT_ON = !!me && me.getAttribute('data-comments') === 'on';
+  var CMT_ON = !!me && me.getAttribute('data-comments') !== 'off';
   var CMT_KEY = 'tutor-comments:' + (draftsAttr && draftsAttr !== 'off' ? draftsAttr : (document.title || location.pathname));
   var CMT_SEL = '[data-explain], [data-comment]';
   var CARD = 'background:var(--surface,#fff);border:1px solid var(--line,rgba(127,127,127,.45));' +
@@ -468,10 +528,40 @@
     var t = el.querySelector('textarea[data-q]');
     return t ? t.getAttribute('data-q') : '';
   }
+  var TEXT_SEL = 'p, li, h1, h2, h3, h4, h5, blockquote, figcaption, td, th, dd, dt, pre';
+  function textHash(el) {  // stable id for a plain text block: FNV-1a over its words
+    var t = clean(el.textContent || '').slice(0, 160), h = 2166136261;
+    for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return t ? 'text-' + h.toString(36) : '';
+  }
+  function textBlock(el) {
+    if (!el || !el.closest || el.closest('button, nav, .tutor-cmt-chip')) return null;
+    var b = el.closest(TEXT_SEL);
+    if (!b) return null;
+    var outer = b.parentElement && b.parentElement.closest('li, blockquote, td, th');  // the whole item, not its inner <p>
+    if (outer) b = outer;
+    if (!b.getAttribute('data-comment')) { var id = textHash(b); if (!id) return null; b.setAttribute('data-comment', id); }
+    return b;
+  }
   function blockOf(el) {
     if (!el || !el.closest || el.closest('.tutor-cmt-rail, .tutor-bar, .tutor-verdict, textarea')) return null;
     var b = el.closest(CMT_SEL) || el.closest('.box');
-    return b && blockId(b) ? b : null;
+    if (b && blockId(b)) return b;
+    return textBlock(el);
+  }
+  function relinkText() {  // after a reload: give each text block a stored note sits on its id back
+    var want = {};
+    cmts.forEach(function (c) { if (/^text-/.test(c.block || '')) want[c.block] = 1; });
+    if (!Object.keys(want).length) return;
+    var all = document.querySelectorAll(TEXT_SEL);
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.closest('.tutor-cmt-rail') || el.getAttribute('data-comment')) continue;
+      var outer = el.parentElement && el.parentElement.closest('li, blockquote, td, th');
+      if (outer) continue;
+      var id = textHash(el);
+      if (want[id]) { el.setAttribute('data-comment', id); delete want[id]; }
+    }
   }
   function findBlock(id) {
     var all = document.querySelectorAll(CMT_SEL + ', .box');
@@ -689,6 +779,7 @@
       window.addEventListener('load', queueLayout);
       document.addEventListener('toggle', queueLayout, true);
     }
+    relinkText();
     var blocks = document.querySelectorAll(CMT_SEL), fresh = false;
     for (var i = 0; i < blocks.length; i++) {
       if (!blocks[i].__cmtRail && !blocks[i].closest('.tutor-cmt-rail') && railFor(blocks[i])) fresh = true;
@@ -719,7 +810,87 @@
     });
   }
 
+  // ---- Progressive reveal (data-reveal-after="A3[, A4]"; f161) ----
+  var REVEAL_KEY = draftsAttr === 'off' ? null : ('tutor-revealed:' + (draftsAttr || (document.title || location.pathname)));
+  var revealed = {};
+  if (REVEAL_KEY) { try { revealed = JSON.parse(localStorage.getItem(REVEAL_KEY) || '{}') || {}; } catch (e) { revealed = {}; } }
+  function revealPersist() { if (REVEAL_KEY) { try { localStorage.setItem(REVEAL_KEY, JSON.stringify(revealed)); } catch (e) {} } }
+  function isRevealedFor(req) {
+    var id = docId(req);
+    if (revealed[id]) return true;
+    for (var k in verdicts) {
+      if (Object.prototype.hasOwnProperty.call(verdicts, k) && docId(k) === id && verdicts[k].text && verdicts[k].verdict !== 'hint') return true;
+    }
+    return false;
+  }
+  function markRevealed(q, why, save) {
+    revealed[docId(q)] = why || 'answered';
+    if (save) revealPersist();
+    syncReveals();
+  }
+  function syncReveals() {
+    var els = document.querySelectorAll('[data-reveal-after]');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      var reqs = String(el.getAttribute('data-reveal-after') || '').split(',').map(clean).filter(Boolean);
+      var missing = reqs.filter(function (r) { return !isRevealedFor(r); });
+      if (missing.length) {
+        el.__revealMissing = missing;
+        if (!el.hidden) el.hidden = true;
+        if (!el.hasAttribute('data-tutor-gated')) el.setAttribute('data-tutor-gated', '1');
+        var labelText = 'Continues after ' + missing.join(', ') + (missing.length > 1 ? ' are' : ' is') + ' submitted.';
+        if (!el.__revealGate) {
+          var gate = mk('div', 'display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;' +
+            'padding:10px 14px;border:1px dashed var(--line,rgba(127,127,127,.45));border-radius:8px;color:var(--muted,#667);font-size:.9rem;');
+          gate.className = 'tutor-reveal-gate';
+          var lbl = mk('span', '', labelText);
+          var skip = mk('button', GHOST, 'Show anyway');
+          skip.type = 'button';
+          skip.className = 'tutor-reveal-skip';
+          (function (targetEl) {
+            skip.addEventListener('click', function () {
+              var cur = targetEl.__revealMissing || [];
+              cur.forEach(function (r) {
+                revealed[docId(r)] = 'skip';
+                send({ q: r, kind: 'reveal', answer: '[revealed before answering]', el: targetEl, newThread: true }).catch(function () {});
+              });
+              revealPersist();
+              syncReveals();
+            });
+          })(el);
+          gate.appendChild(lbl);
+          gate.appendChild(skip);
+          gate.__label = lbl;
+          el.__revealGate = gate;
+        }
+        if (el.__revealGate.__label.textContent !== labelText) el.__revealGate.__label.textContent = labelText;
+        if (!el.__revealGate.isConnected) el.insertAdjacentElement('beforebegin', el.__revealGate);
+      } else if (el.hidden || el.hasAttribute('data-tutor-gated') || (el.__revealGate && el.__revealGate.isConnected)) {
+        el.hidden = false;
+        el.removeAttribute('data-tutor-gated');
+        if (el.__revealGate && el.__revealGate.parentNode) el.__revealGate.parentNode.removeChild(el.__revealGate);
+        typeset(el);
+        setupComments();
+        queueLayout();
+      }
+    }
+  }
+  function revealAll() {
+    var els = document.querySelectorAll('[data-reveal-after]');
+    for (var i = 0; i < els.length; i++) {
+      String(els[i].getAttribute('data-reveal-after') || '').split(',').map(clean).filter(Boolean).forEach(function (r) {
+        revealed[docId(r)] = 'check';
+      });
+    }
+    syncReveals();
+    var legacy = document.querySelectorAll('[data-hidden]');
+    for (var j = 0; j < legacy.length; j++) legacy[j].removeAttribute('data-hidden');
+    setupComments();
+    queueLayout();
+  }
+
   function wireAll() {
+    syncReveals();
     var boxes = document.querySelectorAll('textarea[data-q]');
     for (var i = 0; i < boxes.length; i++) wire(boxes[i]);
     var copies = document.querySelectorAll('button[data-tutor-copy-all]');
@@ -734,7 +905,7 @@
     Promise.resolve().then(function () { queued = false; wireAll(); });
   }
 
-  window.TutorSubmit = { send: send, wire: wireAll, clean: clean, docId: docId, leadPlan: leadPlan, version: '2026-12-10' };
+  window.TutorSubmit = { send: send, wire: wireAll, clean: clean, docId: docId, leadPlan: leadPlan, revealAll: revealAll, version: '2026-12-19' };
   comments();  // resolve the namespace early, so a click sends straight away
   watchVerdicts();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireAll);

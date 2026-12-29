@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Section</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 24px 16px; }
+.box { border: 1px solid #d8dfe3; border-radius: 8px; padding: 16px; margin: 12px 0; }
+.q { border-left: 3px solid #0f6e78; }
+.kind { font: 500 0.75rem/1 monospace; text-transform: uppercase; color: #0f6e78; }
+.point { font-size: 0.88rem; color: #5a6872; }
+textarea { width: 100%; min-height: 5rem; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h2>How much of an early perturbation reaches a late state</h2>
+    <div class="box" data-explain="E1">
+      <p>A scalar linear recurrent unit, with inputs \(x_t\) fixed:</p>
+      \[ h_t = w\,h_{t-1} + u\,x_t . \]
+      <p>Nudge the starting state by \(\delta\) and leave the inputs alone. Each step multiplies the nudge by \(w\), so after \(T\) steps</p>
+      \[ \frac{\partial h_T}{\partial h_0} = w^T . \]
+      <p>The same factor carries a gradient backwards: for a loss \(L\) on \(h_T\), \(\partial L / \partial h_0 = w^T \, \partial L / \partial h_T\).</p>
+      <p>Worked example: \(w = 0.9\) over \(T = 20\) steps gives \(0.9^{20} \approx 0.12\). A nudge to \(h_0\) reaches \(h_{20}\) at about an eighth of its size, and the gradient a loss at step 20 sends back to step 0 is cut by the same factor. That is why this unit learns long-range dependencies poorly: a per-step factor below one, applied at every step, leaves little of an early signal, so the early weights get almost no training signal from late errors.</p>
+    </div>
+    <div class="box q">
+      <span class="kind">Q1</span>
+      <p class="point">Point: what decides how much of an early perturbation survives when the per-step factor varies.</p>
+      <p>The same unit, but the factor now changes from step to step: \(h_t = w_t\,h_{t-1} + u\,x_t\) with \(w_t = 0.5\) on odd steps and \(w_t = 1.5\) on even steps (its average is 1), inputs fixed. Over 20 steps, does a nudge to \(h_0\) reach \(h_{20}\) larger, unchanged or smaller, and by what factor per pair of steps?</p>
+      <textarea data-q="Q1" aria-label="Answer to Q1"></textarea>
+    </div>
+  </section>
+</main>
+</body>
+</html>

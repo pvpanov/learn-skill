@@ -9,8 +9,8 @@ Sections cited by name: Start, Rules, Session shape, Close and Machine are in `S
   reading brief and questions in chat: "you randomly decided to do terminal instead of fucking pages we spent tons
   of tokens to develop"; the formulas were unreadable in the terminal). For every session and topic type, put the questions, reading briefs and answer boxes on a page: an artifact with a db form,
   as with the Dutch Drill Book in `references/practical.md`. Build the page during prep, never during the slot. Every answer box gets its own **Submit to tutor**
-  button (owner, 2026-11-08: one answer at a time, no typing "ready") and every non-Ask question/review box gets a **Hint** button (`button.tutor-hint`, owner 2026-12-06: requests escalating hints even when blank, rendered under the box; `data-no-hint` opts out; hints are prepared with the question and limited in number, see the local transport below), on every topic's page (owner, 2026-11-09:
-  "learning overall", not tabpfn only). Use the shared `assets/submit-to-tutor.js`, never a per-page copy: give each
+  button (owner, 2026-11-08: one answer at a time, no typing "ready") and every non-Ask question box gets a **Hint** button (`button.tutor-hint`, owner 2026-12-06: requests escalating hints even when blank, rendered under the box; `data-no-hint` or `data-kind="recollection|roleplay|retake|log"` opts out; cold review boxes `rNNN` / `Review` omit the Hint button by default so cold recall is un-cued, and show it automatically when `<stem>.hints.json`, `data-hints="<n>"` or `data-with-hint` supplies prepared hints for that review box), on every topic's page (owner, 2026-11-09:
+  "learning overall", not tabpfn only). Use the shared `assets/submit-to-tutor.js`, never a diverging per-page copy (`check_page.py` fails any local `submit-to-tutor.js` whose contents differ from `assets/submit-to-tutor.js`): give each
   answer `<textarea data-q="<label>">`, load `<script src="submit-to-tutor.js">` after the content, and publish
   with `files: {"submit-to-tutor.js": "<this skill>/assets/submit-to-tutor.js"}` plus
   `capabilities: {comments: {}, db: {}}` (a page with its own db rules restates them). **The verdict goes on the
@@ -40,7 +40,12 @@ Sections cited by name: Start, Rules, Session shape, Close and Machine are in `S
   `submit-to-tutor.js` script tag (owner, 2026-12-09: "could we add a 'comment' functionality? that could appear
   on the side of the screen. instead of 'anything unclear' beneath each block"). Every block then has a Comment
   button beside it, and selecting text in a block or a question box offers a Comment chip that quotes the
-  selection; the note and the tutor's reply sit in the margin beside the passage (inside the block, at its end,
+  selection. **Since 2026-12-19 comments are on by default** (no attribute needed; `data-comments="off"` opts out) and
+  a selection in any other text of the page (paragraph, list item, heading, quote, table cell, caption) gets the chip
+  too: that element becomes the block, id `text-<hash of its text>`, re-found after a reload (owner, f173: "select a
+  small piece of text & comment specifically on that ... same for the artifacts you host in the learning lane";
+  `scripts/tests/test_comment_anywhere.py`). A hosted artifact gets this only when republished with the current
+  script. The note and the tutor's reply sit in the margin beside the passage (inside the block, at its end,
   when the window has under 220 px to the right of it). **The column uses the window** (owner, 2026-12-10, f152:
   "the learning units should be wider - i have a lot of space to the left and to the right"): `.wrap` is 68rem,
   and from 1100 px the skeleton's "wide column" block centres the column and the rail together so the notes
@@ -147,7 +152,7 @@ Sections cited by name: Start, Rules, Session shape, Close and Machine are in `S
   line before anything else. During a drill keep the main session idle (no long
   tool runs) so notices land quickly. The owner never has to type to get feedback (owner, 2026-11-10, f061).
   **Drill checks on a cheaper model** (owner, 2026-11-10: Haiku for drill grading, the main model for core
-  material). A fork runs on its session's model and nothing overrides that, so the model is chosen by which
+  material; owner, 2026-12-26: **drill grading only on Haiku — explain/Ask cards stay on Opus**). A fork runs on its session's model and nothing overrides that, so the model is chosen by which
   session holds the watch: run the drill in its own session, `claude --model haiku --effort high`, load this
   skill there and arm the page from it. Measured 2026-11-15 (Claude Code 2.1.325): a Haiku 5.5 subagent loaded
   `ArtifactComments` and `ArtifactData`, read the Drill Book's threads and listed its `items`. From the tool's
@@ -183,9 +188,21 @@ Sections cited by name: Start, Rules, Session shape, Close and Machine are in `S
   request; the server code itself is loaded at start, so a server started before 2026-12-10 22:00 serves
   prepared hints only after a restart.
   Margin comments come through the same inbox (`inbox --unanswered` shows them as `(comment)`); answer one with
-  `verdict --q "Comment: <block> #<n>" --verdict answer`. A page folder that holds its own copy of
-  `submit-to-tutor.js` is served that copy, and `render_check.py` reads it too: copy the asset over it after
-  changing the asset (2026-12-09: the first render check after the change counted 0 Comment buttons for this).
+  `verdict --q "Comment: <block> #<n>" --verdict answer`.
+  **Progressive reveal (`data-reveal-after="<data-q>[, <data-q2>]"`, f161):** when a downstream explanation block or
+  exercise would give away an earlier box's answer, add `data-reveal-after="A3"` to the downstream element instead
+  of writing custom `[data-hidden]` CSS/JS. `submit-to-tutor.js` hides it until `A3` is submitted (or already has a
+  non-hint verdict), renders a compact gate bar with a `"Show anyway"` escape hatch (which logs a `kind: "reveal"`
+  exposure event in `<page>.submissions.jsonl` so `serve_page.py inbox` marks a subsequent answer `[EXPOSED]`),
+  re-typesets MathJax and re-lays out margin rails on reveal, and exposes `TutorSubmit.revealAll()` so
+  `render_check.py` verifies both initial gating and full revealed layout at 1440 px.
+  **Stale-tab detection (`pageHash`, f167):** `/__tutor/state` and `/__tutor/events` include the current `pageHash`
+  and static `boxes` of the file on disk. If the page is edited or rebuilt while a tab is open, the tab displays a
+  sticky reload banner (*"This study page was updated on disk. Reload to see the current version (your typed drafts
+  are saved)."*), and `POST /__tutor/submit` rejects obsolete `data-q` labels with `code: "stale_page"` instead of
+  silently recording answers against removed questions. Do not leave stale local copies of `submit-to-tutor.js` in
+  topic folders (`serve_page.py` serves `assets/submit-to-tutor.js` directly when no local copy exists, and
+  `check_page.py` fails any out-of-date local copy).
   During a slot, process changes get one line at the close, not in the middle of a question, and
   never with paths the owner might think they must open; fixes for the owner's own feedback follow "Feedback on
   this skill".

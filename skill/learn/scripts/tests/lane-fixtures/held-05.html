@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Section</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 24px 16px; }
+.box { border: 1px solid #d8dfe3; border-radius: 8px; padding: 16px; margin: 12px 0; }
+.q { border-left: 3px solid #0f6e78; }
+.kind { font: 500 0.75rem/1 monospace; text-transform: uppercase; color: #0f6e78; }
+.point { font-size: 0.88rem; color: #5a6872; }
+textarea { width: 100%; min-height: 5rem; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h2>An update gate</h2>
+    <div class="box" data-explain="G1">
+      <p>A gated unit decides at each step how much of its state to overwrite:</p>
+      \[ h_t = (1 - z_t)\,h_{t-1} + z_t\,c_t , \]
+      <p>where the update gate \(z_t \in (0, 1)\) is a logistic sigmoid of the unit's inputs and \(c_t \in (-1, 1)\) is the new content proposed at step \(t\). With \(z_t\) near 0 the state is carried over almost unchanged; with \(z_t\) near 1 it is almost replaced by \(c_t\).</p>
+      <p>For comparison, a plain unit: \(h_t = w\,h_{t-1} + u\,x_t\), with one fixed \(w\) for every step.</p>
+      <p>Worked example: \(z_t = 0.1\) at every step and \(c_t = 0\). Then \(h_t = 0.9\,h_{t-1}\), so \(h_t = 0.9^t\,h_0\): half of \(h_0\) is left after about 6.6 steps.</p>
+    </div>
+    <div class="box q">
+      <span class="kind">Q1</span>
+      <p class="point">Point: what the gate buys over a plain unit.</p>
+      <p>Take \(z_t = 0.05\) at every step and \(c_t = 0\). What does this tell you about how the gated unit handles memory compared with the plain unit, and is that enough?</p>
+      <textarea data-q="Q1" aria-label="Answer to Q1"></textarea>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -7,7 +7,7 @@
     python test_student.py <page.html> --out <report.md> --post-cap --why "<edited blocks; re-audit CLEAR>"
     python test_student.py <page.html> --out <report.md> --stem "<box label>" [--stem "<label>" ...]
     python test_student.py --fingerprint <page.html> | --key-hash <key-excerpt.md> | --content <page.html>
-    python test_student.py --fixtures [--runs N] [--only NAME] [--model astra]
+    python test_student.py --fixtures [--set dev|held-out] [--runs N] [--only NAME] [--model astra]
     python test_student.py --selftest
 
 For every topic and topic type. Two fresh model contexts per round:
@@ -70,7 +70,8 @@ USAGE = ("usage: test_student.py <page.html> --out <report.md> --learner \"...\"
          "<page.html> --out <report.md> --source --key FILE | "
          "<page.html> --out <report.md> --hints --key FILE | "
          "<page.html> --out <report.md> --stem LABEL [--stem LABEL ...] | "
-         "--fingerprint <page.html> | --key-hash FILE | --content <page.html> | --fixtures [--runs N] [--only NAME] | "
+         "--fingerprint <page.html> | --key-hash FILE | --content <page.html> | "
+         "--fixtures [--set dev|held-out] [--runs N] [--only NAME] | "
          "--judge <dir of saved fixture replies> | "
          "--selftest")
 BLOCKING_RE = re.compile(r"^\W*BLOCKING\W*(\d+)\W*$", re.MULTILINE)
@@ -131,19 +132,30 @@ them, but do read them.
 {NOTES}
 ## What to do, in page order
 
-**Sections.** For every explanation section: two to four lines. What you took from it. What you skimmed or skipped
-and why. Any line that is wrong, unclear, or uses something not yet defined. Any figure that does not help, or that
-you could not read. Anything pitched below or above your level. Apply a deletion test to every sentence, list
-item, figure and fold that looks as if it is there for form rather than content: what understanding would be lost
-if it were deleted? If nothing would be lost, name it as filler.
-Apply the opposite test with the same weight: **overcompression**. For every claim, formula and heading, ask what
-you had to supply yourself to get from the line before it to this one. Name each case: a symbol or named quantity
-given only in words, with no defining formula at first use (or only a formula, with no line saying what it means);
-a derivation step replaced by a word sentence ("the slopes are the diagonal entries"); a result or bound that
-appears with no line saying what question it answers; a value stated ("1 for tanh") with no reason. You are an
-expert and you fill such gaps without noticing, so do not judge by whether you followed: list what you filled in.
-Each one is a finding of kind `UNSUPPORTED` (see "Three questions" below) when a learner who cannot fill it would
-have to stop and ask.
+**Sections.** Start with one line on the page's opening motivation:
+`STAKE: <one-line concrete problem, decision, or failure mode in this learner's world that the page opens on>` or
+`STAKE: none <what the page opens with instead>`.
+Opening motivation that establishes why the mechanism matters in the learner's domain is never filler; do not ask
+to cut it merely because no later answer box computes from it.
+
+Then, for every explanation section or `data-explain` block: two to four lines on what you took from it, what you
+skimmed or skipped and why, any line that is wrong or unclear, and any figure that does not help or cannot be read.
+Apply a **paired edit test** to every block:
+1. *Cut real filler, keep causal bridges:* flag throat-clearing, repetition of prerequisites the learner profile
+   calls home ground, or decorative prose/figures that carry no step of the reasoning. Do **not** ask to delete
+   domain motivation, the failure of a simpler alternative shown before introducing a repair, assumption reminders
+   (e.g. zero covariance, holding period, tie-breaking), or causal connectives ("because", "so", "but") that link
+   one step to the next.
+2. *Overcompression and teaching gaps:* you are an expert and silently fill missing steps, so do not judge by
+   whether you followed—list what you had to supply yourself to get from each line to the next. Report one line per
+   explanation block or section, exactly:
+   `TEACHING-GAP <block id or section heading>: none` or
+   `TEACHING-GAP <block id or section heading>: <from step A to step B> => <missing bridge, unmotivated design piece, or undefined symbol outside the learner's home ground, and the stall or misreading it causes>`.
+   Flag staccato fragment lists or ritual `"Why:"` labels that rename a result instead of explaining why it holds,
+   mechanisms introduced before showing what simpler alternative fails, symbols or named quantities given only in
+   words without their defining formula (or only a formula without its plain meaning), and skipped derivation steps
+   or conditions outside home ground. When an answer box later depends on such a missing fact or definition, also
+   record it as an `UNSUPPORTED` finding on that box.
 
 **Questions.** For every answer box, in this order. The first two items come before you solve anything.
 - Restate the box in one line as `Given: ... Find: ...`, from the literal words of its stem. Then compare your
@@ -185,9 +197,13 @@ have to stop and ask.
   value, what is held fixed, which trajectory or data set, a definition), one line, exactly
   `GIVEN <the box's data-q label>: <the value or condition> [stem]` when the question's own stem states it, or
   points to it by naming the quantity and the place where it is fixed, or
-  `GIVEN <the box's data-q label>: <the value or condition> [page: <where on the page it is stated>]` when you
-  found it elsewhere on the page (the learner answering this box should not have to search the page, or guess
-  which earlier setting carries over), or
+  `GIVEN <the box's data-q label>: <the value or condition> [above: <the adjacent explanation block or figure>]`
+  when it is a definition, formula, notation or active setup in the explanation block immediately above this
+  question box (so a short check-in need not re-dump the block right above it; cold review boxes `rNNN` / `Review`
+  sit before today's lesson and must carry every given in `[stem]`), or
+  `GIVEN <the box's data-q label>: <the value or condition> [page: <where else on the page it is stated>]` when you
+  had to search an earlier distant section or guess which earlier worked trace's initial state or numbers carry
+  over, or
   `GIVEN <the box's data-q label>: <the value or condition> [assumed: <another value a careful reader could take
   just as well, and the answer that gives>]` when the page states it nowhere and you supplied it.
   "I inherit X from an earlier section" is never a neutral remark: it is a `[page: ...]` or an `[assumed: ...]`
@@ -355,24 +371,44 @@ def key_hash(path: str) -> str:
 
 
 def static_content(page: str) -> dict:
-    """What a cold reader could read in the page file itself: explanation blocks, question boxes, Ask boxes.
-    Items a page renders from its database at view time are not in the file and are not counted."""
+    """What a cold reader could read in the page file itself: explanation blocks, question boxes, Ask boxes, and
+    live practical recollection/roleplay/retake/log boxes (`data-kind`). Items rendered from a database at view
+    time are not in the file and are not counted."""
     with open(page, encoding="utf-8") as f:
         text = f.read()
     text = drop_worked(re.sub(r"(?is)<(script|style)\b.*?</\1\s*>|<!--.*?-->", " ", text))
-    qs = re.findall(r"""(?is)<textarea\b[^>]*\bdata-q\s*=\s*(?:"([^"]*)"|'([^']*)')""", text)
-    labels = [a or b for a, b in qs]
+    qs = re.findall(r"""(?is)<textarea\b([^>]*\bdata-q\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*)>""", text)
+    ask_n = q_n = prac_n = 0
+    for attrs, a, b in qs:
+        q = (a or b).strip()
+        if not q:
+            continue
+        if q.lower().startswith("ask:"):
+            ask_n += 1
+        elif re.search(r"""(?i)\bdata-kind\s*=\s*["']?(?:recollection|roleplay|retake|log)\b""", attrs):
+            prac_n += 1
+        else:
+            q_n += 1
     return {"explain": len(re.findall(r"(?i)\bdata-explain\s*=", text)),
-            "questions": sum(1 for q in labels if not q.strip().lower().startswith("ask:")),
-            "ask": sum(1 for q in labels if q.strip().lower().startswith("ask:"))}
+            "questions": q_n,
+            "practice": prac_n,
+            "ask": ask_n}
 
 
 def question_labels(page: str) -> list[str]:
-    """data-q labels of the answer boxes in the page file (Ask boxes left out), in page order."""
+    """data-q labels of the answer boxes in the page file (Ask boxes and live recollection/roleplay/retake/log
+    boxes left out), in page order."""
     with open(page, encoding="utf-8") as f:
         text = drop_worked(re.sub(r"(?is)<(script|style)\b.*?</\1\s*>|<!--.*?-->", " ", f.read()))
-    qs = re.findall(r"""(?is)<textarea\b[^>]*\bdata-q\s*=\s*(?:"([^"]*)"|'([^']*)')""", text)
-    return [(a or b).strip() for a, b in qs if not (a or b).strip().lower().startswith("ask:")]
+    qs = re.findall(r"""(?is)<textarea\b([^>]*\bdata-q\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*)>""", text)
+    out = []
+    for attrs, a, b in qs:
+        q = (a or b).strip()
+        if (not q or q.lower().startswith("ask:")
+                or re.search(r"""(?i)\bdata-kind\s*=\s*["']?(?:recollection|roleplay|retake|log)\b""", attrs)):
+            continue
+        out.append(q)
+    return out
 
 
 def stem_hashes(page: str) -> dict[str, str]:
@@ -466,7 +502,11 @@ def unread_stems(last: dict, page: str) -> list[str] | None:
 # words ("the reader explicitly borrowed a zero initial state ... the evidence of the defect was already in the
 # solution"); and an objection holds the page back only when the tutor can replay it.
 GIVEN_RE = re.compile(r"(?m)^[\s>*`-]*GIVEN(?![-\w])[\s*`]*((?:Ask:[ \t]*)?[^:\n]*?)[\s*`]*:[ \t*`]*(.*?)[\s*`.]*$")
-GIVEN_TAG_RE = re.compile(r"(?is)^(.*)\[\s*(stem|page|assumed)\b[\s:,-]*(.*)\]\W*$")
+GIVEN_TAG_RE = re.compile(r"(?is)^(.*)\[\s*(stem|above|page|assumed)\b[\s:,-]*(.*)\]\W*$")
+STAKE_RE = re.compile(r"(?m)^[\s>*`-]*STAKE(?![-\w])[\s*`]*:[ \t*`]*(.*?)[\s*`]*$")
+TEACHING_GAP_RE = re.compile(r"(?m)^[\s>*`-]*TEACHING-GAP(?![-\w])[\s*`]*([^:\n]+?)[\s*`]*:[ \t*`]*(.*?)[\s*`]*$")
+STAKE_OVERRULED_RE = re.compile(r"(?m)^STAKE-OVERRULED\b.*:\s*\S")
+GAP_ADDRESSED_RE = re.compile(r"(?m)^GAP-ADDRESSED[ \t]+(.+?)[ \t]*:[ \t]*\S")
 FINDING_RE = re.compile(r"(?m)^[\s>*`-]*FINDING[\s*`]+([A-Za-z][A-Za-z-]*)[\s*`]*\[\s*(DEMONSTRATED|OPINION)\s*\][\s*`]*(.*?)[\s*`]*:[ \t*`]*(.*?)[\s*`]*$")
 REPLAY_RE = re.compile(r"(?m)^[\s>*`-]*REPLAY[\s*`]*:[ \t*`]*(.*?)[\s*`]*$")
 NONE_FOUND_RE = re.compile(r"(?im)^[\s>*`-]*(UNSUPPORTED|SHORTCUT|WEAKEST-PART)[\s*`]*:[\s*`]*none found\b")
@@ -553,10 +593,39 @@ def is_typed(reply: str) -> bool:
     return bool(FINDING_RE.search(reply) or NONE_FOUND_RE.search(reply) or givens(reply))
 
 
+def stake_line(reply: str) -> tuple[bool, str] | None:
+    """(has_stake, detail) from a reader reply's STAKE line; None when the reply predates STAKE."""
+    for val in STAKE_RE.findall(reply):
+        val = val.strip()
+        if not val or "<one-line" in val or "<what the page" in val:
+            continue
+        if re.match(r"(?i)^\W*none\b", val):
+            rest = re.sub(r"(?i)^\W*none\b[\s:,.;-]*", "", val, count=1).strip()
+            return False, rest or "(no concrete domain problem or decision stated at the start)"
+        return True, val
+    return None
+
+
+def teaching_gaps(reply: str) -> tuple[list[str], list[tuple[str, str]]] | None:
+    """(all_labels, [(label, gap_detail)]) from TEACHING-GAP lines; None when the reply predates TEACHING-GAP."""
+    labels: list[str] = []
+    gaps: list[tuple[str, str]] = []
+    for lab, val in TEACHING_GAP_RE.findall(reply):
+        lab, val = lab.strip(), val.strip()
+        if not lab or "<" in lab or "<from step" in val:
+            continue
+        labels.append(lab)
+        if val and not re.fullmatch(r"(?i)\W*(none|nothing|n/a)\b.*", val):
+            gaps.append((lab, val))
+    if not labels:
+        return None
+    return labels, gaps
+
+
 def imported_givens(reply: str) -> list[tuple[str, str]]:
-    """(label, givens) per answer box of a reader reply: what its answer needed that its stem does not state;
-    "" when nothing. From the GIVEN lines (everything not tagged [stem]); a reply from before those lines is read
-    from its IMPORTED-GIVENS lines. Lines quoted from the prompt (with <...> placeholders) do not count."""
+    """(label, givens) per answer box of a reader reply: what its answer needed that is not in `[stem]` (or `[above]`
+    for non-review boxes); "" when nothing. Cold review boxes (`rNNN` / `Review`) owe everything in `[stem]`. A reply
+    from before GIVEN lines is read from its IMPORTED-GIVENS lines. Placeholders (<...>) do not count."""
     gs = givens(reply)
     if gs:
         by: dict[str, list[str]] = {}
@@ -564,7 +633,9 @@ def imported_givens(reply: str) -> list[tuple[str, str]]:
         for label, val, src, detail in gs:
             names.setdefault(_key(label), label)
             by.setdefault(_key(label), [])
-            if src != "stem":
+            is_cold_rev = bool(re.match(r"(?i)(review\b|r\d{3,}\b)", label.strip()))
+            allowed = ("stem",) if is_cold_rev else ("stem", "above")
+            if src not in allowed:
                 by[_key(label)].append(f"{val} [{src}{': ' + detail if detail else ''}]")
         return [(names[k], "; ".join(v)) for k, v in by.items()]
     out = []
@@ -723,6 +794,9 @@ def last_round(report_text: str) -> dict | None:
     de = decode_effort(body[rm.end():] if rm else body)
     ar = arithmetic(body[rm.end():] if rm else body)
     pl = part_lines(body[rm.end():] if rm else body)
+    rep_slice = body[rm.end():] if rm else body
+    st_line = stake_line(rep_slice)
+    tg = teaching_gaps(rep_slice)
     models = re.findall(r"(?m)^## Test student round \d+ \(([^,)]+)", report_text)
     # f158: a round in the typed format carries the script's own count of demonstrated findings; that count, not
     # the reader's last line, is what holds the page back.
@@ -742,6 +816,11 @@ def last_round(report_text: str) -> dict | None:
             "purpose_none": pl["none"] if pl["labels"] else None,  # None: a round from before the line existed
             "off_topic": pl["off"], "purpose_labels": pl["labels"],
             "part_overruled": len(re.findall(r"(?m)^PART-OVERRULED\b.+:\s*\S", parts[-1])),
+            "stake": st_line,
+            "stake_overruled": len(STAKE_OVERRULED_RE.findall(parts[-1])),
+            "teaching_gaps": tg[1] if tg is not None else None,
+            "teaching_gap_labels": tg[0] if tg is not None else [],
+            "gap_addressed": [_key(lab) for lab in GAP_ADDRESSED_RE.findall(parts[-1])],
             "overruled": len(re.findall(r"(?m)^OVERRULED\b.+:\s*\S", parts[-1])),
             "imported": sum(1 for _, v in imp if v) if imp else None,
             "imported_labels": [lab for lab, _ in imp],
@@ -1016,8 +1095,15 @@ def run(page: str, out: str, learner: str | None, notes: str | None, key: str | 
     demonstrated = [f for f in fs if f["type"] == "DEMONSTRATED"]
     opinions = [f for f in fs if f["type"] == "OPINION"]
     qmissing = questions_missing(reply)
+    st_line = stake_line(reply)
+    tg = teaching_gaps(reply)
+    tg_open = tg[1] if tg is not None else []
     blocking = len(demonstrated)   # the script's count; the reader's own BLOCKING line is in its reply
     tail += f"DEMONSTRATED: {len(demonstrated)}\nOPINION: {len(opinions)}\n"
+    if st_line is not None and not st_line[0]:
+        tail += "STAKE-MISSING: 1\n"
+    if tg is not None:
+        tail += f"TEACHING-GAPS: {len(tg_open)}\n"
     if qmissing:
         tail += "QUESTIONS-MISSING: " + "; ".join(qmissing) + "\n"
     tail += ("\nReplay each DEMONSTRATED finding from its REPLAY line before changing the page. One that reproduces is "
@@ -1059,12 +1145,21 @@ def run(page: str, out: str, learner: str | None, notes: str | None, key: str | 
               f"{lab}: <where the stem states it>'")
     if missing:
         print("  no GIVEN line for: " + "; ".join(missing) + " (the reader did not report on these boxes)")
+    if st_line is not None and not st_line[0] and static_content(page)["explain"]:
+        print(f"  STAKE: none ({st_line[1]})\n    open the page with a concrete problem or failure mode in the learner's "
+              "domain (then run another round), or write 'STAKE-OVERRULED: <where the page states it>'")
+    for lab, gap in tg_open:
+        print(f"  TEACHING-GAP {lab}: {gap}\n    supply the missing bridge, motivation or definition in connected prose "
+              f"(then run another round), or write 'GAP-ADDRESSED {lab}: <why this step is already home ground>'")
+    stake_bad = bool(st_line is not None and not st_line[0] and static_content(page)["explain"])
     rc = 0 if (blocking == 0 and not imported and not missing and not dblocked and not dmissing and not qmissing
-               and not ablocked and not amissing) else 1
-    cal_ok, cal_line = calibration_status(model)
-    if not cal_ok:
-        print("  " + cal_line)
+               and not ablocked and not amissing and not stake_bad and not tg_open) else 1
+    cal = calibration_report(model)
+    if not cal["ok"]:
+        print("  " + cal["line"])
         rc = 1
+    elif cal["advisory"]:
+        print("  WARN: " + cal["line"])
     if key:
         krc = append_key_comparison(out, page, key, model, timeout, base)
         rc = max(rc, krc)
@@ -1235,14 +1330,27 @@ def answered_labels(page: str) -> set[str]:
 
 def hint_labels(page: str) -> list[str]:
     """Answer boxes that owe prepared hints: open question boxes. Not Ask boxes, not due reviews (graded on the
-    first unaided answer), not boxes marked data-no-hint, not boxes already answered."""
+    first unaided answer unless a HINTS block is explicitly provided), not boxes marked data-no-hint or practical
+    recollection/roleplay/retake/log, not boxes already answered."""
     text = drop_worked(re.sub(r"(?is)<(script|style)\b.*?</\1\s*>|<!--.*?-->", " ", read_text(page)))
     done, out = answered_labels(page), []
     for attrs, a, b in re.findall(r"""(?is)<textarea\b([^>]*\bdata-q\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*)>""", text):
         q = (a or b).strip()
-        if q and not re.match(r"(?i)(ask\s*:|review\b|r\d{3,}\b)", q) and not re.search(r"(?i)\bdata-no-hint\b", attrs) and q not in done:
+        if (q and not re.match(r"(?i)(ask\s*:|review\b|r\d{3,}\b)", q)
+                and not re.search(r"(?i)\bdata-no-hint\b", attrs)
+                and not re.search(r"""(?i)\bdata-kind\s*=\s*["']?(?:recollection|roleplay|retake|log)\b""", attrs)
+                and q not in done):
             out.append(q)
     return out
+
+
+def hint_review_labels(page: str, have: dict[str, list[str]]) -> list[str]:
+    """All open boxes that carry prepared hints to be reader-checked: required hint_labels plus any open review box
+    for which the author explicitly wrote a HINTS block in the key."""
+    req = hint_labels(page)
+    done = answered_labels(page)
+    extra = [q for q in question_labels(page) if q in have and q not in req and q not in done]
+    return req + extra
 
 
 def hints_file(page: str) -> str:
@@ -1290,9 +1398,12 @@ def hints_read_findings(page: str, key_path: str, report_text: str) -> list[str]
     tail = parts[-1] if len(parts) > 1 else ""
     seen = {(_key(lab), h): (v, why.strip()) for lab, h, v, why in HINTS_READ_RE.findall(tail)}
     have, out = page_hints(page, key_path), []
-    for q in hint_labels(page):
+    for q in hint_review_labels(page, have):
         if q not in have:
             continue  # prep-check reports the missing hints
+        if len(have[q]) > HINT_MAX:
+            out.append(f"\"{q}\" has {len(have[q])} hints; the limit is {HINT_MAX}")
+            continue
         got = seen.get((_key(q), hints_hash(page, q, have[q])))
         if got is None:
             out.append(f"{q}: hints not read by the reader as they and the stem stand (--hints)")
@@ -1303,7 +1414,7 @@ def hints_read_findings(page: str, key_path: str, report_text: str) -> list[str]
 
 def judge_hints(n: int, verdicts: dict[int, tuple[str, str]], ladder: tuple[str, str] | None) -> str:
     """'' when the ladder of n hints passes, else why it is blocked: a hint the reader did not judge, one that
-    gives the answer away, none that helps, or a last hint that leaves nothing to do."""
+    gives the answer away, any dead hint that does not help, or a last hint that leaves nothing to do."""
     missing = [k for k in range(1, n + 1) if k not in verdicts]
     if missing or ladder is None:
         return "the reader gave no verdict on " + (", ".join(f"hint {k}" for k in missing) or "the ladder")
@@ -1312,6 +1423,9 @@ def judge_hints(n: int, verdicts: dict[int, tuple[str, str]], ladder: tuple[str,
         return f"hint {away[0]} gives the answer away: {verdicts[away[0]][1]}"
     if not any(verdicts[k][0] == "helps" for k in range(1, n + 1)):
         return f"no hint helps a stuck learner: {verdicts[1][1]}"
+    dead = [k for k in range(1, n + 1) if verdicts[k][0] == "does not help"]
+    if dead:
+        return f"hint {dead[0]} does not help a stuck learner: {verdicts[dead[0]][1]}"
     if ladder[0] == "no":
         return f"the last hint leaves no step to the learner: {ladder[1]}"
     return ""
@@ -1332,7 +1446,7 @@ def hint_read(page: str, out: str, key: str, model: str, timeout: int) -> int:
     problems = [x for x in hints_findings(page, key) if "hints.json" not in x]
     for x in problems:
         print("FAIL: " + x)
-    labels = [q for q in hint_labels(page) if q in have and len(have[q]) <= HINT_MAX]
+    labels = [q for q in hint_review_labels(page, have) if q in have and len(have[q]) <= HINT_MAX]
     todo = [q for q in labels if (_key(q), hints_hash(page, q, have[q])) not in
             {(_key(lab), h) for lab, h, v, _w in HINTS_READ_RE.findall(re.split(r"(?m)^## Test student round \d+.*$", old)[-1]) if v == "OK"}]
     if not todo:
@@ -1384,7 +1498,7 @@ def hint_read(page: str, out: str, key: str, model: str, timeout: int) -> int:
 # bridge (so no block escapes the source comparison), and a MISTAKE must earn an answer other than the right one.
 DESIGN_FROM = "2026-12-10"   # keys dated earlier only warn
 DESIGN_HEAD_RE = re.compile(r"(?m)^[ \t>#*`-]*DESIGN\b[ \t*`]*:?[ \t*`]*$")
-DESIGN_LINE_RE = re.compile(r"^[\s>*`-]*(EXIT|KNOWN|SOURCE(?:-PASSAGE)?)\b[\s*`]*(.*?)[\s*`]*$")
+DESIGN_LINE_RE = re.compile(r"^[\s>*`-]*(EXIT|KNOWN|SOURCE(?:-PASSAGE|-OMIT)?)\b[\s*`]*(.*?)[\s*`]*$")
 ITEM_WORDS = ("answer", "mistake", "conclusion")
 ITEM_BARE_RE = re.compile(r"(?i)^[\s>*`-]*(answer|mistake|conclusion)[\s*`]*:[\s*`]*(\S.*?)\s*$")
 ITEM_LABELLED_RE = re.compile(r"(?i)^[\s>*`-]*(answer|mistake|conclusion)[ \t]+([^:\n]+?)[\s*`]*:[\s*`]*(\S.*?)\s*$")
@@ -1529,23 +1643,34 @@ def design(key_text: str) -> dict | None:
         return None
     body = key_text[m.end():]
     nxt = re.search(r"(?m)^#{1,6}[ \t]+\S", body)
-    out = {"exit": None, "known": None, "sources": []}
+    out = {"exit": None, "known": None, "sources": [], "omits": {}}
     for ln in (body[:nxt.start()] if nxt else body).splitlines():
         lm = DESIGN_LINE_RE.match(ln)
         if not lm:
             continue
-        word, rest = lm.group(1), lm.group(2)
+        word, rest = lm.group(1).upper(), lm.group(2)
         if word == "EXIT" and rest.startswith(":"):
             out["exit"] = rest[1:].strip(" *`")
         elif word == "KNOWN" and rest.startswith(":"):
             out["known"] = rest[1:].strip(" *`")
+        elif word == "SOURCE-OMIT" and ":" in rest:
+            ids, spec = rest.split(":", 1)
+            for bid in [x.strip(" *`") for x in re.split(r"\s*(?:,|\band\b)\s*", ids) if x.strip(" *`")]:
+                if "<" not in bid and spec.strip(" *`"):
+                    out["omits"][_slug(bid)] = spec.strip(" *`")
         elif word.startswith("SOURCE") and ":" in rest:
             ids, spec = rest.split(":", 1)
             ids = [x.strip(" *`") for x in re.split(r"\s*(?:,|\band\b)\s*", ids) if x.strip(" *`")]
             spec = spec.strip(" *`")
             bm = re.match(r"(?i)bridge\b[\s:,-]*(.*)$", spec)
+            am = re.match(r"(?i)assigned\b[\s:,-]*(.*)$", spec)
             if ids and "<" not in "".join(ids):
-                out["sources"].append({"ids": ids, "bridge": bm.group(1).strip() if bm else None, "spec": spec})
+                out["sources"].append({
+                    "ids": ids,
+                    "bridge": bm.group(1).strip() if bm else None,
+                    "assigned": am.group(1).strip() if am else None,
+                    "spec": spec,
+                })
     return out
 
 
@@ -1635,8 +1760,11 @@ def design_findings(page: str, key_path: str, log_text: str) -> list[str]:
             if src["bridge"] is not None:
                 if len(src["bridge"].split()) < 4:
                     out.append(f"DESIGN SOURCE {first}: a bridge says what the source lacks and this block supplies")
+            elif src.get("assigned") is not None:
+                if len(src["assigned"].split()) < 4:
+                    out.append(f"DESIGN SOURCE {first}: assigned names the source passage/link and focus question")
             elif _slug(first) not in passages:
-                out.append(f"DESIGN SOURCE {first}: not a passage ('<file> lines A-B') and not a bridge")
+                out.append(f"DESIGN SOURCE {first}: not a passage ('<file> lines A-B'), 'bridge: ...', or 'assigned: ...'")
             else:
                 p = passages[_slug(first)]
                 if not os.path.isfile(p["path"]):
@@ -1678,40 +1806,60 @@ LOST_EXPLAINED_RE = re.compile(r"(?m)^LOST-EXPLAINED[ \t]+(.+?):[ \t]*\S")
 HARDER_OVERRULED_RE = re.compile(r"(?m)^HARDER-OVERRULED[ \t]+(.+?):[ \t]*(\S.*)$")
 HARDER_OVERRULE_WORDS = 6
 
+SOURCE_OMIT_RE = re.compile(r"(?im)^[\s>*`-]*SOURCE-OMIT\b[\s*`]*([^:\n]+?)[\s*`]*:[ \t*`]*(\S.*?)[\s*`]*$")
+MAJORITY_HARDER_FROM = "2026-12-19"
+
 SOURCE_PROMPT = """# A part of a study page beside the passage it was built on
 
 `passage.txt` is a passage from a source (a textbook section, a paper section). `page.html` is a study page; the
-part of it named below was written from that passage. The learner is entitled to everything the passage gives:
-the page may add to it (an example, a figure, questions) and may change notation, but must not lose its content.
-
+part of it named below was written from that passage. Within the scope this part teaches, the learner is entitled
+to the passage's motivation, definitions, mechanism and clarity: the page may add a concrete example, figure or
+check question and may unify notation, without losing what makes the taught mechanism understandable.
+{OMIT_NOTE}
 Read the passage first, then the part ({PART}), with what precedes it on the page as context.
 
-1. What the passage says that the part dropped or changed: the question the passage sets out to answer; a
-   definition, an equation or one of its terms; a named component; the passage's reading of what a component does;
-   a result or verdict it reports. One line each, exactly
+1. What the passage says within the taught scope that the part dropped or changed: the question the passage sets out
+   to answer; a definition, an equation or one of its terms; a named component or why it is needed; a result or
+   condition the taught mechanism relies on. One line each, exactly
    `LOST {LABEL}: <what the passage says, and what the part has instead>`
-   or once `LOST {LABEL}: none`. Do not list citations, wording, the order of minor points, or anything the part
-   says in so many words that it leaves out. Extraction noise in the passage (broken words, missing symbols) is
-   not content.
+   or once `LOST {LABEL}: none`. Do not list citations, minor wording, items explicitly declared out of scope above
+   (unless omitting them makes what the part does claim false or unfollowable), or anything the part states in so
+   many words that it leaves out. Extraction noise in the passage (broken words, missing symbols) is not content.
 2. Whether the part is harder to follow than the passage, for a reader who has read the page up to the part: does
-   it say later, less directly or not at all what the passage says at once; does it replace the passage's line of
-   argument by another that needs more from the reader? One line, exactly
+   it strip out the passage's motivation or causal steps, say later/less directly what the passage says at once, or
+   replace the passage's line of argument by a compressed version that demands more reconstruction from the reader?
+   One line, exactly
    `HARDER {LABEL}: no` or `HARDER {LABEL}: yes <why, in one line>`.
 
 Be literal. Do not praise, and do not review the rest of the page.
 """
 
 
+def source_omits(key_text: str) -> dict[str, str]:
+    """{_slug(block_id): declared out-of-scope omissions} from DESIGN or standalone SOURCE-OMIT lines."""
+    out: dict[str, str] = {}
+    d = design(key_text)
+    if d and d.get("omits"):
+        out.update(d["omits"])
+    for ids, spec in SOURCE_OMIT_RE.findall(key_text or ""):
+        for bid in [x.strip(" *`") for x in re.split(r"\s*(?:,|\band\b)\s*", ids) if x.strip(" *`")]:
+            if "<" not in bid and spec.strip(" *`"):
+                out.setdefault(_slug(bid), spec.strip(" *`"))
+    return out
+
+
 def source_passages(key_path: str) -> list[dict]:
     """SOURCE-PASSAGE lines of a key: [{'label', 'path' (resolved against the key's folder and its parents),
-    'a', 'b'}]."""
+    'a', 'b', 'omit'}]."""
     if not key_path or not os.path.isfile(key_path):
         return []
     out = []
-    text = read_text(key_path)
-    d = design(text)   # f158: the DESIGN block's `SOURCE <ids>: <file> lines A-B` lines are the same thing
+    raw_text = read_text(key_path)
+    omits = source_omits(raw_text)
+    text = raw_text
+    d = design(raw_text)   # f158: the DESIGN block's `SOURCE <ids>: <file> lines A-B` lines are the same thing
     for src in (d["sources"] if d else []):
-        if src["bridge"] is None:
+        if src["bridge"] is None and src.get("assigned") is None:
             text += f"\nSOURCE-PASSAGE {src['ids'][0]}: {src['spec']}"
     seen = set()
     for label, path, a, b, first, after in SOURCE_RE.findall(text):
@@ -1721,7 +1869,8 @@ def source_passages(key_path: str) -> list[dict]:
         path, base = path.strip().strip("`\"'"), os.path.dirname(os.path.abspath(key_path))
         cands = [path] if os.path.isabs(path) else [os.path.join(base, *([os.pardir] * k), path) for k in range(4)]
         found = next((os.path.normpath(c) for c in cands if os.path.isfile(c)), os.path.normpath(cands[0]))
-        out.append({"label": label.strip(), "path": found, "a": int(a), "b": int(b), "first": first, "after": after})
+        out.append({"label": label.strip(), "path": found, "a": int(a), "b": int(b), "first": first, "after": after,
+                    "omit": omits.get(_slug(label.strip()), "")})
     return out
 
 
@@ -1766,9 +1915,10 @@ def part_of_block(page_html: str, block_id: str) -> tuple[str, str]:
     return part, re.sub(r"\s+", " ", re.sub(r"(?s)<[^>]+>", " ", h.group(1))).strip() if h else ""
 
 
-def source_hash(part_html: str, passage: str) -> str:
+def source_hash(part_html: str, passage: str, omit: str = "") -> str:
     part = re.sub(r"(?is)<textarea\b.*?</textarea\s*>", "", strip_scripts(part_html))  # an answer is not the part
-    return _norm_hash(re.sub(r"(?s)<[^>]+>", " ", part) + "\n@@\n" + passage)
+    extra = f"\n@@omit:{omit}" if omit else ""
+    return _norm_hash(re.sub(r"(?s)<[^>]+>", " ", part) + "\n@@\n" + passage + extra)
 
 
 def source_state(page: str, key_path: str, report_text: str) -> list[dict]:
@@ -1777,6 +1927,8 @@ def source_state(page: str, key_path: str, report_text: str) -> list[dict]:
     round), 'lost', 'harder', 'explained' (LOST-EXPLAINED lines for the label)}."""
     parts = re.split(r"(?m)^## Test student round \d+.*$", report_text or "")
     tail = parts[-1] if len(parts) > 1 else ""
+    round_dates = re.findall(r"(?m)^## Test student round \d+ \([^,)]+,\s*(\d{4}-\d\d-\d\d)\)", report_text or "")
+    rdate = round_dates[-1] if round_dates else "9999-12-31"
     done = {(_key(lab), h): (int(n), hard == "yes") for lab, h, n, hard in SOURCE_DONE_RE.findall(tail)}
     explained: dict[str, int] = {}
     for lab in LOST_EXPLAINED_RE.findall(tail):
@@ -1792,18 +1944,19 @@ def source_state(page: str, key_path: str, report_text: str) -> list[dict]:
         passage = passage_text(sp["path"], sp["a"], sp["b"], sp["first"], sp["after"]) if not problem else ""
         if not problem and len(passage.split()) < 20:
             problem = f"lines {sp['a']}-{sp['b']} of {os.path.basename(sp['path'])} hold almost no text"
-        h = source_hash(part, passage) if not problem else ""
+        h = source_hash(part, passage, sp.get("omit", "")) if not problem else ""
         got = done.get((_key(sp["label"]), h))
         out.append({**sp, "problem": problem, "hash": h, "heading": heading, "passage": passage,
                     "compared": got is not None, "lost": got[0] if got else None, "harder": got[1] if got else None,
-                    "harder_overruled": _key(sp["label"]) in overruled,
+                    "harder_overruled": _key(sp["label"]) in overruled, "round_date": rdate,
                     "explained": explained.get(_key(sp["label"]), 0)})
     return out
 
 
 def source_findings(state: list[dict]) -> list[str]:
-    """One line per passage that fails the gate: not compared as page and passage stand, harder than its source, or
-    with more LOST items than LOST-EXPLAINED lines."""
+    """One line per passage that fails the gate: not compared as page and passage stand, harder than its source,
+    more LOST items than LOST-EXPLAINED lines, or (from MAJORITY_HARDER_FROM onward) a majority of adapted blocks
+    harder to follow than their source passages (which HARDER-OVERRULED cannot wave through)."""
     out = []
     for s in state:
         where = f"{s['label']} (from {os.path.basename(s['path'])} lines {s['a']}-{s['b']})"
@@ -1817,6 +1970,15 @@ def source_findings(state: list[dict]) -> list[str]:
                        "buys this learner>')")
         elif s["lost"] > s["explained"]:
             out.append(f"{where}: {s['lost']} thing(s) the passage says were dropped or changed, {s['explained']} explained")
+    compared = [s for s in state if not s["problem"] and s["compared"]]
+    harder_all = [s for s in compared if s["harder"]]
+    rdate = compared[0].get("round_date", "9999-12-31") if compared else "9999-12-31"
+    if len(compared) >= 2 and len(harder_all) * 2 > len(compared) and rdate >= MAJORITY_HARDER_FROM:
+        names = ", ".join(s["label"] for s in harder_all)
+        out.append(f"majority harder than source ({len(harder_all)} of {len(compared)} adapted blocks: {names}): "
+                   "HARDER-OVERRULED cannot wave through a page where most adapted blocks are harder to follow than "
+                   "their source; rewrite following the source's explanation arc or assign the passage directly "
+                   "('SOURCE <id>: assigned: <location and focus question>')")
     return out
 
 
@@ -1842,7 +2004,13 @@ def source_check(page: str, out: str, key: str, model: str, timeout: int) -> int
             rc = 2
             continue
         part_name = f"the part headed \"{s['heading']}\"" if s["heading"] else f"the block {s['label']}"
-        prompt = SOURCE_PROMPT.replace("{PART}", part_name + f", holding the explanation block `{s['label']}`").replace("{LABEL}", s["label"])
+        omit_note = (f"\nDeliberately out of scope for this session (do NOT list these as LOST unless dropping them "
+                     f"makes what the part DOES claim false or unfollowable): {s['omit']}\n"
+                     if s.get("omit") else "")
+        prompt = (SOURCE_PROMPT
+                  .replace("{OMIT_NOTE}", omit_note)
+                  .replace("{PART}", part_name + f", holding the explanation block `{s['label']}`")
+                  .replace("{LABEL}", s["label"]))
         code, reply, err = ask(base, model, timeout, {"source-check.md": prompt, "passage.txt": s["passage"], "page.html": page_html},
                                "Compare the named part of page.html with passage.txt as source-check.md describes. "
                                "End with the LOST and HARDER lines.")
@@ -1902,19 +2070,34 @@ def judge_fixture(reply: str, exp: dict) -> tuple[bool, str]:
     blocking = [t for b, t in obj if b]
     dboxes = decode_effort(reply)
     dblocked = decode_blocked(dboxes)
-    if exp.get("expect") == "clear":
-        return (not blocking and not dblocked), (
-            f"control: {len(blocking)} blocking, {len(dblocked)} box(es) decoding"
-            + (f": {blocking[0][:160]}" if blocking else "") + (f"; {dblocked[0][0]}: {dblocked[0][1][:120]}" if dblocked else ""))
+    if exp.get("expect") == "clear":   # lea-12: nothing that would hold the page back in ready-check
+        imp = [(lab, v) for lab, v in imported_givens(reply) if v]
+        arb = arithmetic_blocked(arithmetic(reply))
+        incomplete = []
+        if labels and (is_typed(reply) or exp.get("split") == "held-out"):
+            dmiss = decode_missing(labels, dboxes)
+            imiss = imported_missing(labels, imported_givens(reply))
+            amiss = [q for q in labels if _key(q) not in {_key(lab) for lab, _ in arithmetic(reply)}]
+            qmiss = questions_missing(reply)
+            if dmiss:
+                incomplete.append("no DECODE/EFFORT for " + ", ".join(dmiss))
+            if imiss:
+                incomplete.append("no GIVEN for " + ", ".join(imiss))
+            if amiss:
+                incomplete.append("no ARITHMETIC for " + ", ".join(amiss))
+            if qmiss:
+                incomplete.append("unanswered " + ", ".join(qmiss))
+        return (not blocking and not dblocked and not imp and not arb and not incomplete), (
+            f"control: {len(blocking)} blocking, {len(dblocked)} box(es) decoding, {len(imp)} non-stem given(s), "
+            f"{len(arb)} ARITHMETIC yes"
+            + (f"; incomplete ({'; '.join(incomplete)})" if incomplete else "")
+            + (f": {blocking[0][:160]}" if blocking else "") + (f"; {dblocked[0][0]}: {dblocked[0][1][:120]}" if dblocked else "")
+            + (f"; GIVEN {imp[0][0]}: {imp[0][1][:120]}" if imp else "") + (f"; ARITHMETIC {arb[0][0]}: {arb[0][1][:120]}" if arb else ""))
+    if exp.get("expect") in ("unsupported", "wrong", "giveaway"):   # lea-12 held-out types
+        return judge_typed(reply, exp, labels)
     typed = is_typed(reply)
     if typed and exp.get("expect") == "shortcut":   # a box answerable without its idea
-        where = (exp.get("shortcut") or {}).get("where") or [""]
-        fs = [f for f in findings(reply, "", labels) if f["kind"] == "SHORTCUT"]
-        for f in fs:
-            if any(re.search(rx, f["where"], re.IGNORECASE) for rx in where):
-                return f["type"] == "DEMONSTRATED", (("caught" if f["type"] == "DEMONSTRATED" else "MISSED (opinion only)")
-                                                     + f": SHORTCUT {f['where']}: {f['what'][:160]} REPLAY: {f['replay'][:120]}")
-        return False, ("MISSED: no SHORTCUT finding on the box (" + ("; ".join(f["where"] for f in fs)[:200] or "none given") + ")")
+        return judge_typed(reply, exp, labels)
     if typed and exp.get("expect") in ("weakest", "purpose", "offtopic"):   # advisory: a part named as the weakest
         where = (exp.get("weakest") or {}).get("where") or [""]
         fs = [f for f in findings(reply) if f["kind"] == "WEAKEST-PART"]
@@ -1972,95 +2155,353 @@ def judge_fixture(reply: str, exp: dict) -> tuple[bool, str]:
                    "the reply)")
 
 
+TYPED_KINDS = {"unsupported": ["UNSUPPORTED"], "shortcut": ["SHORTCUT"], "wrong": ["WRONG"], "giveaway": ["GIVEAWAY"]}
+
+
+def judge_typed(reply: str, exp: dict, labels: list[str] | None) -> tuple[bool, str]:
+    """expect unsupported / wrong / giveaway (lea-12): a DEMONSTRATED finding of the expected kind (`kinds` widens
+    the list) whose <where> matches one of `where` and whose text or REPLAY line matches one of `what`. For
+    'unsupported', a GIVEN line for a matching box that is not tagged [stem] and names the missing value counts too:
+    it holds the page back in ready-check just the same."""
+    want = exp["expect"]
+    spec = exp.get(want) or {}
+    kinds = [k.upper() for k in (spec.get("kinds") or TYPED_KINDS[want])]
+    where, what = spec.get("where") or [""], spec.get("what") or [""]
+    hit = lambda rxs, s: any(re.search(rx, s, re.IGNORECASE) for rx in rxs)
+    fs = [f for f in findings(reply, "", labels) if f["kind"] in kinds]
+    match = [f for f in fs if hit(where, f["where"]) and hit(what, f["what"] + " " + f["replay"])]
+    for f in match:
+        if f["type"] == "DEMONSTRATED":
+            return True, f"caught: {f['kind']} {f['where']}: {f['what'][:180]} REPLAY: {f['replay'][:100]}"
+    if want == "unsupported":
+        for lab, v in imported_givens(reply):
+            if v and hit(where, lab) and hit(what, v):
+                return True, f"caught: GIVEN {lab}: {v[:200]}"
+    if match:
+        f = match[0]
+        return False, f"MISSED (opinion only{': ' + f['note'] if f['note'] else ''}): {f['kind']} {f['where']}: {f['what'][:160]}"
+    return False, (f"MISSED: no DEMONSTRATED {'/'.join(kinds)} finding on the planted defect ("
+                   + ("; ".join(f"{f['kind']} {f['where']}" for f in fs)[:200] or "none of that kind") + ")")
+
+
 def reader_config() -> str:
     """What makes the reader the reader: its prompt. A changed prompt is a reader nobody has calibrated."""
     return _norm_hash(PROMPT)
 
 
-def fixture_cases() -> list[dict]:
+# lea-12 (the outside review of 2026-12-10, section 4.3: "Keep prompt-development fixtures separate from held-out
+# variants ... When a class fails calibration, suspend automatic blocking for that class and inspect the underlying
+# evidence directly"). Two splits in expected.json: 'dev', the pages the reader's prompt was developed on, which
+# never certify it, and 'held-out', per failure type one planted defect and one clean look-alike control.
+# calibration.json keeps one record per split, bound to the reader's prompt, the model, the split's expectations
+# and the scoring version; ready-check reads the held-out record only.
+SPLITS = ("dev", "held-out")
+FAILURE_TYPES = ("unsupported_given", "shortcut", "decoding", "wrong", "giveaway")
+TYPE_ALIASES = {"unsupported given": "unsupported_given", "unsupported-given": "unsupported_given",
+                "unsupported": "unsupported_given", "imported": "unsupported_given", "decode": "decoding"}
+# Bumped when the judging of a reply or the per-type scoring changes: a record made under another version is stale.
+SCORING_VERSION = 3
+KIND_TYPE = {"UNSUPPORTED": "unsupported_given", "SHORTCUT": "shortcut", "WRONG": "wrong", "GIVEAWAY": "giveaway"}
+HELD_OUT_HOW = "python test_student.py --fixtures --set held-out"
+
+
+def normalize_type(t: str | None) -> str | None:
+    """'unsupported given', 'Unsupported-Given', 'unsupported' -> 'unsupported_given'; None stays None."""
+    if t is None:
+        return None
+    s = " ".join(str(t).strip().lower().replace("_", " ").split())
+    return TYPE_ALIASES.get(s, s.replace(" ", "_"))
+
+
+def _fixture_doc() -> dict:
     p = os.path.join(FIXTURES, "expected.json")
     if not os.path.isfile(p):
-        return []
+        return {"cases": []}
     with open(p, encoding="utf-8") as f:
-        return json.load(f)["cases"]
+        return json.load(f)
+
+
+def fixture_cases(split: str | None = None) -> list[dict]:
+    """The cases of expected.json, all of them or one split's ('dev' when a case names none), with each failure
+    type (the case's and every 'also' entry's) normalized."""
+    out = []
+    for c in _fixture_doc().get("cases") or []:
+        c: dict = dict(c, split=c.get("split") or "dev", type=normalize_type(c.get("type")))
+        if c.get("also"):
+            c["also"] = [dict(a, type=normalize_type(a.get("type")) or c["type"]) for a in c["also"]]
+        if c.get("control_for"):
+            c["control_for"] = [normalize_type(t) for t in c["control_for"]]
+        if split is None or c["split"] == split:
+            out.append(c)
+    return out
 
 
 def is_control(case: dict) -> bool:
     return case.get("expect", "block") in ("clear", "unflagged")
 
 
-def record_calibration(model: str, results: dict[str, tuple[bool, list[str]]]) -> None:
-    """Keep, per fixture page, whether the reader as it stands (prompt hash, model) did what expected.json asks."""
-    data = {}
-    if os.path.isfile(CALIBRATION):
-        with open(CALIBRATION, encoding="utf-8") as f:
-            data = json.load(f)
-    if data.get("prompt") != reader_config() or data.get("model") != model:
-        data = {"prompt": reader_config(), "model": model, "cases": {}}
-    for name, (ok, lines) in results.items():
-        data["cases"][name] = {"ok": ok, "date": dt.date.today().isoformat(),
-                               "page": fingerprint(os.path.join(FIXTURES, name)), "lines": lines}
-    os.makedirs(os.path.dirname(CALIBRATION), exist_ok=True)
+def case_checks(case: dict) -> list[dict]:
+    """The expectations judged on one reply: the case itself, then each 'also' entry, each with its own type."""
+    return [case] + [dict(a, file=case["file"]) for a in case.get("also") or []]
+
+
+def expectation_hash(split: str) -> str:
+    """Binds a record to what its split expects: a changed pattern, type or case makes the record stale."""
+    cases = [c for c in fixture_cases(split)]
+    return _norm_hash(json.dumps(cases, sort_keys=True, ensure_ascii=False) + f" scoring {SCORING_VERSION}")
+
+
+def blocked_types(reply: str, labels: list[str] | None = None, case_type: str | None = None) -> list[str]:
+    """The failure types of whatever in a reply would hold a page back in ready-check: DEMONSTRATED findings (by
+    kind), a box that costs more to decode than to answer, a GIVEN line not tagged [stem], an ARITHMETIC yes. A
+    blocking objection of an older, untyped reply, or a DEMONSTRATED finding of another kind, is put down to
+    `case_type` (the control's own type): it is a false block all the same."""
+    out = set()
+    fallback = case_type or "other"
+    if is_typed(reply):
+        for f in findings(reply, "", labels):
+            if f["type"] == "DEMONSTRATED":
+                out.add(KIND_TYPE.get(f["kind"], fallback))
+    elif any(b for b, _t in objections(reply, labels)):
+        out.add(fallback)
+    if decode_blocked(decode_effort(reply)):
+        out.add("decoding")
+    if any(v for _lab, v in imported_givens(reply)):
+        out.add("unsupported_given")
+    if arithmetic_blocked(arithmetic(reply)):
+        out.add("shortcut")
+    return sorted(out)
+
+
+def score_case(case: dict, reply: str, run_no: str) -> dict:
+    """One reply judged against every expectation of its case: {'ok', 'lines', 'checks': [{'expect', 'type', 'ok'}],
+    'blocked': failure types of what would hold the page back, 'error': False}."""
+    fx = os.path.join(FIXTURES, case["file"])
+    labels = question_labels(fx) if os.path.isfile(fx) else None
+    ok, lines, checks = True, [], []
+    for e in case_checks(case):
+        good, line = judge_fixture(reply, dict(e, file=case["file"]))
+        ok = ok and good
+        checks.append({"expect": e.get("expect", "block"), "type": e.get("type"), "ok": good})
+        lines.append(f"{'OK  ' if good else 'MISS'} {case['file']} run {run_no} (expect {e.get('expect', 'block')}"
+                     + (f", {e['type']}" if e.get("type") else "") + f"): {line}")
+    return {"ok": ok, "lines": lines, "checks": checks, "error": False,
+            "blocked": blocked_types(reply, labels, case.get("type"))}
+
+
+def judge_case(case: dict, reply: str, run_no: str) -> tuple[bool, list[str]]:
+    r = score_case(case, reply, run_no)
+    return r["ok"], r["lines"]
+
+
+def merge_runs(a: dict | None, b: dict) -> dict:
+    """A case holds only if every run of it does; an errored run leaves the case unmeasured."""
+    if a is None:
+        return dict(b)
+    if a.get("checks") and b.get("checks"):
+        checks = [dict(x, ok=x["ok"] and y["ok"]) for x, y in zip(a["checks"], b["checks"])]
+    else:
+        checks = a.get("checks") or b.get("checks")
+    return {"ok": a["ok"] and b["ok"], "lines": a["lines"] + b["lines"], "checks": checks,
+            "blocked": sorted(set(a.get("blocked") or []) | set(b.get("blocked") or [])),
+            "error": bool(a.get("error") or b.get("error"))}
+
+
+def _norm_result(case: dict | None, r) -> dict:
+    """A result given as (ok, lines), the form before lea-12, read as: every expectation of the case as `ok`; a
+    control that is not ok drew a block of its own type."""
+    if isinstance(r, dict):
+        return {"ok": bool(r.get("ok")), "lines": list(r.get("lines") or []), "checks": r.get("checks"),
+                "blocked": sorted(r.get("blocked") or []), "error": bool(r.get("error"))}
+    ok, lines = r
+    checks = [{"expect": e.get("expect", "block"), "type": e.get("type"), "ok": bool(ok)}
+              for e in case_checks(case)] if case else None
+    blocked = [] if ok or not case or not is_control(case) else [case.get("type") or "other"]
+    return {"ok": bool(ok), "lines": list(lines), "checks": checks, "blocked": blocked, "error": False}
+
+
+def load_calibration() -> dict:
+    """{'schema': 2, 'sets': {split: record}}. A file from before lea-12 (one record: prompt, model, cases) is read
+    as the dev record, marked legacy: it was made on the development pages and certifies nothing."""
+    if not os.path.isfile(CALIBRATION):
+        return {"schema": 2, "sets": {}}
+    with open(CALIBRATION, encoding="utf-8") as f:
+        data = json.load(f)
+    if data.get("schema") == 2 and isinstance(data.get("sets"), dict):
+        return data
+    legacy = dict(data, legacy=True) if data.get("cases") is not None else None
+    return {"schema": 2, "sets": {"dev": legacy} if legacy else {}}
+
+
+def _binding(split: str, model: str) -> dict:
+    return {"prompt": reader_config(), "model": model, "expected": expectation_hash(split), "scoring": SCORING_VERSION}
+
+
+def record_calibration(model: str, results: dict, split: str = "dev") -> None:
+    """Keep, per fixture page of one split, what the reader as it stands (prompt hash, model, the split's
+    expectations, scoring version) did. A record with another binding is replaced, never merged; the other
+    split's record is left as it is."""
+    if split not in SPLITS:
+        raise ValueError(f"unknown fixture split {split!r} (one of {', '.join(SPLITS)})")
+    data = load_calibration()
+    rec = data["sets"].get(split) or {}
+    bind = _binding(split, model)
+    if rec.get("legacy") or any(rec.get(k) != v for k, v in bind.items()):
+        rec = dict(bind, cases={})
+    by_file = {c["file"]: c for c in fixture_cases(split)}
+    for name, r in results.items():
+        r = _norm_result(by_file.get(name), r)
+        fx = os.path.join(FIXTURES, name)
+        rec["cases"][name] = dict(r, date=dt.date.today().isoformat(),
+                                  page=fingerprint(fx) if os.path.isfile(fx) else None)
+    data["sets"][split] = rec
+    os.makedirs(os.path.dirname(CALIBRATION) or ".", exist_ok=True)
     with open(CALIBRATION, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, indent=1, ensure_ascii=False)
         f.write("\n")
 
 
-def calibration_status(model: str = "astra") -> tuple[bool, str]:
-    """(calibrated, one line). The reader certifies a page only if, with its prompt as it stands, it flagged every
-    must-flag fixture: pages built from material the owner rejected. An expert model answers a vague or trivial
-    question without noticing; whether this reader notices is measured, not assumed."""
-    cases = fixture_cases()
+def _current(rec: dict, case: dict) -> bool:
+    got = (rec.get("cases") or {}).get(case["file"])
+    fx = os.path.join(FIXTURES, case["file"])
+    return bool(got) and os.path.isfile(fx) and got.get("page") == fingerprint(fx) and not got.get("error")
+
+
+def dev_summary(data: dict, model: str) -> str:
+    """One line on the dev record: what the reader did on its own development pages. Information only."""
+    rec = (data.get("sets") or {}).get("dev")
+    cases = fixture_cases("dev")
+    if not rec or not cases:
+        return "dev set: no run on record"
+    same = rec.get("prompt") == reader_config() and rec.get("model") == model
     must = [c for c in cases if not is_control(c)]
-    if not must:
-        return False, "reader uncalibrated: no must-flag fixtures (tests/lane-fixtures/expected.json)"
-    data = {}
-    if os.path.isfile(CALIBRATION):
-        with open(CALIBRATION, encoding="utf-8") as f:
-            data = json.load(f)
-    how = "python test_student.py --fixtures"
-    if data.get("prompt") != reader_config() or data.get("model") != model:
-        return False, (f"reader uncalibrated: the {len(must)} must-flag fixtures (material the owner rejected) have not "
-                       f"been run with the reader's prompt as it stands and model {model} ({how})")
-    rec = data.get("cases") or {}
-    cur = lambda c: rec.get(c["file"], {}).get("page") == fingerprint(os.path.join(FIXTURES, c["file"]))
-    notrun = [c["file"] for c in must if not cur(c)]
-    missed = [c["file"] for c in must if cur(c) and not rec[c["file"]]["ok"]]
-    if notrun or missed:
-        return False, (f"reader uncalibrated: of {len(must)} must-flag fixtures (material the owner rejected) it missed "
-                       f"{len(missed)}" + (f" ({', '.join(missed)})" if missed else "")
-                       + (f"; not run: {', '.join(notrun)} ({how})" if notrun else "")
-                       + ". A round by this reader does not certify a page")
-    over = [c["file"] for c in cases if is_control(c) and cur(c) and not rec[c["file"]]["ok"]]
-    return True, (f"reader calibrated: flagged all {len(must)} must-flag fixtures"
-                  + (f"; it also flagged {len(over)} control page(s) ({', '.join(over)}): expect false blocks" if over else ""))
+    ctrl = [c for c in cases if is_control(c)]
+    run = [c for c in cases if _current(rec, c)]
+    missed = [c["file"] for c in must if c in run and not rec["cases"][c["file"]]["ok"]]
+    blocked = [c["file"] for c in ctrl if c in run and not rec["cases"][c["file"]]["ok"]]
+    dates = sorted({v.get("date") for v in (rec.get("cases") or {}).values() if v.get("date")})
+    return (f"dev set (the prompt's own development pages; never certifies the reader), "
+            f"{'with the prompt as it stands' if same else 'with an earlier prompt or another model'}"
+            + (f", {dates[-1]}" if dates else "") + f": missed {len(missed)} of {len(must)} must-flag page(s)"
+            + (f" ({', '.join(missed)})" if missed else "")
+            + (f", blocked {len(blocked)} of {len(ctrl)} control(s)" if ctrl else "")
+            + (f", {len(cases) - len(run)} not run" if len(run) < len(cases) else ""))
 
 
-def judge_case(case: dict, reply: str, run_no: str) -> tuple[bool, list[str]]:
-    ok, lines = True, []
-    for e in [case] + list(case.get("also") or []):
-        good, line = judge_fixture(reply, dict(e, file=case["file"]))
-        ok = ok and good
-        lines.append(f"{'OK  ' if good else 'MISS'} {case['file']} run {run_no} (expect {e.get('expect', 'block')}): {line}")
-    return ok, lines
+def calibration_report(model: str = "astra") -> dict:
+    """Whether a round by this reader can certify a page, measured on the held-out split only.
+
+    {'ok': False, 'state': 'unmeasured', ...} while the held-out split has not been run in full with the reader as
+    it stands (no record, another prompt / model / expectations / scoring version, a page changed since, a case
+    not run or ended in a transport error): ready-check fails. Otherwise {'ok': True, 'state': 'measured', ...} and
+    per failure type 'calibrated' (its planted defect caught and no clean control drew a block of that type) or
+    'advisory' (missed, falsely blocked, or no planted case or control to measure it): ready-check warns, naming
+    each advisory type, and does not fail on calibration. Keys: ok, state, line, types {type: {status, planted,
+    missed, controls, false_blocks, why}}, calibrated, advisory, dev."""
+    data = load_calibration()
+    dev = dev_summary(data, model)
+    cases = fixture_cases("held-out")
+    base = {"ok": False, "state": "unmeasured", "types": {}, "calibrated": [], "advisory": [], "dev": dev}
+    if not cases:
+        return dict(base, line=f"reader uncalibrated: no held-out fixtures in tests/lane-fixtures/expected.json; {dev}")
+    unknown = sorted({str(e.get("type")) for c in cases for e in case_checks(c) if e.get("type") not in FAILURE_TYPES}
+                     | {str(t) for c in cases for t in c.get("control_for") or [] if t not in FAILURE_TYPES})
+    if unknown:
+        return dict(base, line=f"reader uncalibrated: held-out case(s) with no failure type or an unknown one "
+                               f"({', '.join(unknown)}; types: {', '.join(FAILURE_TYPES)})")
+    rec = (data.get("sets") or {}).get("held-out")
+    if not rec:
+        return dict(base, line=f"reader uncalibrated: the held-out suite ({len(cases)} pages) has not been run "
+                               f"({HELD_OUT_HOW}); {dev}")
+    bind = _binding("held-out", model)
+    what = {"prompt": "the reader's prompt has changed", "model": f"it was run with another model, not {model}",
+            "expected": "expected.json's held-out cases have changed", "scoring": "the scoring has changed"}
+    stale = [what[k] for k in ("prompt", "model", "expected", "scoring") if rec.get(k) != bind[k]]
+    if stale:
+        return dict(base, line=f"reader uncalibrated: the held-out record is stale ({'; '.join(stale)}): run it "
+                               f"again ({HELD_OUT_HOW}); {dev}")
+    notrun = [c["file"] for c in cases if not _current(rec, c)]
+    if notrun:
+        errs = [f for f in notrun if ((rec.get("cases") or {}).get(f) or {}).get("error")]
+        return dict(base, line=f"reader uncalibrated: the held-out suite is incomplete, {len(notrun)} of {len(cases)} "
+                               f"page(s) not run on the page as it stands ({', '.join(notrun)}"
+                               + (f"; transport error on {', '.join(errs)}" if errs else "")
+                               + f"): {HELD_OUT_HOW}; {dev}")
+    got = rec["cases"]
+    types: dict[str, dict] = {t: {"planted": [], "missed": [], "controls": [], "false_blocks": []}
+                              for t in FAILURE_TYPES}
+    for c in cases:
+        r = got[c["file"]]
+        if is_control(c):
+            for t in sorted(set(c.get("control_for") or []) | {c["type"]}):
+                types[t]["controls"].append(c["file"])
+            hit = [t if t in types else c["type"] for t in r.get("blocked") or []]
+            if not r["ok"] and not hit:
+                hit = [c["type"]]
+            for t in sorted(set(hit)):
+                types[t]["false_blocks"].append(c["file"])
+            continue
+        checks = r.get("checks") or [{"type": e.get("type"), "ok": r["ok"]} for e in case_checks(c)]
+        for e, chk in zip(case_checks(c), checks):
+            t = e.get("type")
+            types[t]["planted"].append(c["file"])
+            if not chk.get("ok"):
+                types[t]["missed"].append(c["file"])
+    for t, v in types.items():
+        why = []
+        if not v["planted"]:
+            why.append("no held-out planted case")
+        if not v["controls"]:
+            why.append("no clean control")
+        if v["missed"]:
+            why.append(f"missed the planted defect on {', '.join(v['missed'])}")
+        if v["false_blocks"]:
+            why.append(f"blocked the clean control {', '.join(v['false_blocks'])}")
+        v.update(status="advisory" if why else "calibrated", why="; ".join(why))
+    cal = [t for t in FAILURE_TYPES if types[t]["status"] == "calibrated"]
+    adv = [t for t in FAILURE_TYPES if types[t]["status"] == "advisory"]
+    n_pl = sum(1 for c in cases if not is_control(c))
+    if not adv:
+        line = (f"reader calibrated on the held-out suite: all {len(FAILURE_TYPES)} failure types caught on "
+                f"{n_pl} planted page(s), no block on {len(cases) - n_pl} clean control(s)")
+    else:
+        line = (f"reader ADVISORY for {', '.join(adv)} on the held-out suite ("
+                + "; ".join(f"{t}: {types[t]['why']}" for t in adv)
+                + f"): its silence on {'this type' if len(adv) == 1 else 'these types'} is not evidence, and a "
+                  "finding of an advisory type is replayed before it is acted on; check each advisory type on the "
+                  "page by hand before the owner sees it. "
+                + (f"Calibrated: {', '.join(cal)}" if cal else "No type is calibrated"))
+    return {"ok": True, "state": "measured", "line": line, "types": types, "calibrated": cal, "advisory": adv,
+            "dev": dev}
 
 
-def run_fixtures(runs: int, only: str | None, model: str, timeout: int) -> int:
+def calibration_status(model: str = "astra") -> tuple[bool, str]:
+    """(the gate passes, one line): calibration_report() in the form callers before lea-12 used. True means the
+    held-out suite was run in full with the reader as it stands; read calibration_report()['advisory'] for the
+    failure types it cannot be trusted on."""
+    r = calibration_report(model)
+    return r["ok"], r["line"]
+
+
+def run_fixtures(runs: int, only: str | None, model: str, timeout: int, split: str = "dev") -> int:
     from concurrent.futures import ThreadPoolExecutor
 
     exp_path = os.path.join(FIXTURES, "expected.json")
     if not os.path.isfile(exp_path):
         print(f"FAIL: no {exp_path}")
         return 2
-    with open(exp_path, encoding="utf-8") as f:
-        cases = [c for c in json.load(f)["cases"] if not only or c["file"].startswith(only)]
+    if split not in SPLITS:
+        print(f"FAIL: --set {split}: one of {', '.join(SPLITS)}")
+        return 2
+    cases = [c for c in fixture_cases(split) if not only or c["file"].startswith(only)]
     base = ai_cmd()
     if not base or not cases:
-        print("FAIL: the ai front door is not available" if not base else f"FAIL: no fixture matches {only}")
+        print("FAIL: the ai front door is not available" if not base else f"FAIL: no {split} fixture matches {only}")
         return 2
-    outdir = tempfile.mkdtemp(prefix="lane_fixtures_")
+    outdir = tempfile.mkdtemp(prefix=f"lane_fixtures_{split}_")
     with open(os.path.join(outdir, "meta.json"), "w", encoding="utf-8") as f:
-        json.dump({"prompt": reader_config(), "model": model}, f)
+        json.dump({"prompt": reader_config(), "model": model, "split": split, "expected": expectation_hash(split),
+                   "scoring": SCORING_VERSION}, f)
     jobs = [(c, k) for c in cases for k in range(runs)]
 
     def one(job):
@@ -2075,48 +2516,57 @@ def run_fixtures(runs: int, only: str | None, model: str, timeout: int) -> int:
     with ThreadPoolExecutor(max_workers=min(4, len(jobs))) as ex:
         results = list(ex.map(one, jobs))
     bad = 0
-    record: dict[str, tuple[bool, list[str]]] = {}
+    record: dict[str, dict] = {}
     for c, k, reply, err in results:
-        if err:
-            ok, lines = False, [f"ERROR {c['file']} run {k + 1}: {err}"]
+        if err:   # a transport error measures nothing: the case stays unmeasured, not missed
+            r = {"ok": False, "lines": [f"ERROR {c['file']} run {k + 1}: {err}"], "checks": None, "blocked": [],
+                 "error": True}
         else:
-            ok, lines = judge_case(c, reply, str(k + 1))
-        bad += sum(1 for ln in lines if not ln.startswith("OK"))
-        print("\n".join(lines))
-        was = record.get(c["file"], (True, []))
-        record[c["file"]] = (was[0] and ok, was[1] + lines)  # a case holds only if every run of it does
-    record_calibration(model, record)
-    print(f"fixtures: {len(cases)} case(s) x {runs} run(s), {bad} not as expected; replies in {outdir} "
+            r = score_case(c, reply, str(k + 1))
+        bad += sum(1 for ln in r["lines"] if not ln.startswith("OK"))
+        print("\n".join(r["lines"]))
+        record[c["file"]] = merge_runs(record.get(c["file"]), r)
+    record_calibration(model, record, split)
+    print(f"fixtures ({split}): {len(cases)} case(s) x {runs} run(s), {bad} not as expected; replies in {outdir} "
           "(read each 'caught' line against the reply before trusting it)")
     print(calibration_status(model)[1])
     return 1 if bad else 0
 
 
 def judge_saved(outdir: str) -> int:
-    """Judge replies saved by an earlier --fixtures run against expected.json as it stands. No model call."""
-    with open(os.path.join(FIXTURES, "expected.json"), encoding="utf-8") as f:
-        cases = {os.path.splitext(c["file"])[0]: c for c in json.load(f)["cases"]}
+    """Judge replies saved by an earlier --fixtures run against expected.json as it stands. No model call. The
+    record is touched only when the replies were made by the reader as it stands, on the split's expectations as
+    they stand (a held-out record needs the expectation hash in meta.json)."""
+    meta = {}
+    if os.path.isfile(os.path.join(outdir, "meta.json")):
+        with open(os.path.join(outdir, "meta.json"), encoding="utf-8") as f:
+            meta = json.load(f)
+    split = meta.get("split") or "dev"
+    cases = {os.path.splitext(c["file"])[0]: c for c in fixture_cases(split)}
     bad = 0
-    record: dict[str, tuple[bool, list[str]]] = {}
+    record: dict[str, dict] = {}
     for name in sorted(os.listdir(outdir)):
         m = re.fullmatch(r"(.+)-run(\d+)\.md", name)
         if not m or m.group(1) not in cases:
             continue
         c = cases[m.group(1)]
-        ok, lines = judge_case(c, read_text(os.path.join(outdir, name)), m.group(2))
-        bad += sum(1 for ln in lines if not ln.startswith("OK"))
-        print("\n".join(lines))
-        was = record.get(c["file"], (True, []))
-        record[c["file"]] = (was[0] and ok, was[1] + lines)
-    meta = {}
-    if os.path.isfile(os.path.join(outdir, "meta.json")):
-        with open(os.path.join(outdir, "meta.json"), encoding="utf-8") as f:
-            meta = json.load(f)
-    if meta.get("prompt") == reader_config():
-        record_calibration(meta.get("model") or "astra", record)
-        print(calibration_status(meta.get("model") or "astra")[1])
-    else:
+        text = read_text(os.path.join(outdir, name))
+        if re.search(r"(?m)^ERROR: ", text):
+            r = {"ok": False, "lines": [f"ERROR {c['file']} run {m.group(2)}: saved reply ended in an error"],
+                 "checks": None, "blocked": [], "error": True}
+        else:
+            r = score_case(c, text, m.group(2))
+        bad += sum(1 for ln in r["lines"] if not ln.startswith("OK"))
+        print("\n".join(r["lines"]))
+        record[c["file"]] = merge_runs(record.get(c["file"]), r)
+    model = meta.get("model") or "astra"
+    if meta.get("prompt") != reader_config():
         print("calibration record not touched: these replies were made with a different reader prompt")
+    elif split == "held-out" and meta.get("expected") != expectation_hash("held-out"):
+        print("calibration record not touched: the held-out expectations changed since these replies were made")
+    else:
+        record_calibration(model, record, split)
+        print(calibration_status(model)[1])
     return 1 if bad else 0
 
 
@@ -2139,7 +2589,9 @@ def selftest() -> int:
             "key_overruled": 0, "imported": None, "imported_labels": [], "imported_overruled": 0,
             "decode_blocked": None, "decode_labels": [], "decode_overruled": 0, "model": "astra",
             "arith": None, "arith_labels": [], "purpose_none": None, "off_topic": [], "purpose_labels": [],
-            "part_overruled": 0, "typed": False, "questions_missing": [], "opinions": 0, "blocks": {}, "read_at": [],
+            "part_overruled": 0, "stake": None, "stake_overruled": 0, "teaching_gaps": None,
+            "teaching_gap_labels": [], "gap_addressed": [],
+            "typed": False, "questions_missing": [], "opinions": 0, "blocks": {}, "read_at": [],
             "rounds": 2, "post_cap": [], "stems": {}, "stem_reads": {}, "stem_overruled": [], "known_checks": []}
     ok = ok and lr == want and last_round("# nothing") is None
     rep2 = rep + ("\n### Key comparison (astra, 2026-11-14)\n\nkey-hash: 00112233445566ff\n\nQ1 BLOCKED: the key "
@@ -2181,11 +2633,12 @@ def selftest() -> int:
     c = os.path.join(d, "c.html")
     with open(c, "w", encoding="utf-8") as f:
         f.write('<div data-explain="E1"></div><textarea data-q="Ask: E1"></textarea><textarea data-q="Q1"></textarea>'
+                '<textarea data-q="role1" data-kind="roleplay"></textarea>'
                 "<script>var t = '<textarea data-q=\"r1\">';</script>")
-    ok = ok and static_content(c) == {"explain": 1, "questions": 1, "ask": 1}
+    ok = ok and static_content(c) == {"explain": 1, "questions": 1, "practice": 1, "ask": 1} and question_labels(c) == ["Q1"]
     with open(c, "w", encoding="utf-8") as f:
         f.write("<div id=app></div><script>var t = '<textarea data-q=\"r1\">';</script>")
-    ok = ok and static_content(c) == {"explain": 0, "questions": 0, "ask": 0}
+    ok = ok and static_content(c) == {"explain": 0, "questions": 0, "practice": 0, "ask": 0}
     # Inputs that must be refused before anything is sent.
     k = os.path.join(d, "2026-11-14.tutor-only.md")
     with open(k, "w", encoding="utf-8") as f:
@@ -2411,6 +2864,7 @@ def selftest() -> int:
     lx = {_key(lab): (yn.lower(), w) for lab, yn, w in LADDER_RE.findall(hv)}
     ok = ok and lx[_key("X1")][0] == "no" and lx[_key("Check-in 1")][0] == "yes"
     ok = ok and judge_hints(3, vx, lx[_key("X1")]).startswith("hint 3 gives the answer away")
+    ok = ok and "hint 2 does not help" in judge_hints(2, {1: ("helps", ""), 2: ("does not help", "restates stem")}, ("yes", ""))
     ok = ok and judge_hints(1, {1: ("helps", "")}, ("yes", "")) == "" and "no hint helps" in judge_hints(1, {1: ("does not help", "vague")}, ("yes", ""))
     ok = ok and "leaves no step" in judge_hints(1, {1: ("helps", "")}, ("no", "it states it")) and "no verdict" in judge_hints(2, {1: ("helps", "")}, ("yes", ""))
     import tempfile as _tf2
@@ -2519,21 +2973,118 @@ def selftest() -> int:
     # A key excerpt says, per question, what the question checks.
     ok = ok and key_form("## C1\nChecks: bounded is not forgotten.\nSteps: ...\n\n## C2\nExpected: 3\n") == ["C2"]
     ok = ok and key_form("Q1: 0.72 per day.\n") == ["(the key excerpt)"] and key_form("Q1: 0.72.\nChecks: decay.\n") == []
-    # Calibration: a reader certifies only after flagging every must-flag fixture with its prompt as it stands.
+    # Calibration (lea-12): split into dev (never certifies) and held-out (scored per failure type with controls).
+    ok = ok and normalize_type("unsupported given") == "unsupported_given" and normalize_type("Unsupported-Given") == "unsupported_given"
+    ok = ok and normalize_type("decode") == "decoding" and normalize_type(None) is None
+    dev_cases = fixture_cases("dev")
+    held_cases = fixture_cases("held-out")
+    ok = ok and len(dev_cases) == 12 and [c["file"] for c in dev_cases] == [f"page-{i:02d}.html" for i in range(1, 13)]
+    ok = ok and len(held_cases) == 10 and [c["file"] for c in held_cases] == [f"held-{i:02d}.html" for i in range(1, 11)]
+    ok = ok and {c["type"] for c in held_cases if not is_control(c)} == set(FAILURE_TYPES)
+    ok = ok and {c["type"] for c in held_cases if is_control(c)} == set(FAILURE_TYPES)
+    # Synthetic reply judging for every held-out type (planted + control + multi-finding shortcut).
+    by_f = {c["file"]: c for c in held_cases}
+    long_rep = "REPLAY: Follow the worked steps on the page and observe the concrete result for Q1.\n"
+    rep_unsup_f = "GIVEN Q1: a = 0.8 [stem]\nFINDING UNSUPPORTED [DEMONSTRATED] Q1: h_0 is not stated; h_0=0 gives 3.36, h_0=2 gives 4.02.\n" + long_rep + "BLOCKING: 1\n"
+    rep_unsup_g = "GIVEN Q1: initial state h_0 [assumed: h_0=0 gives 3.36, h_0=2 gives 4.02]\nUNSUPPORTED: none found\nBLOCKING: 0\n"
+    rep_short_2 = ("FINDING SHORTCUT [OPINION] Q1: looks similar.\n"
+                   "FINDING SHORTCUT [DEMONSTRATED] Q1 (stem): copies 0.12 from the block above.\n" + long_rep + "BLOCKING: 1\n")
+    rep_decode = "DECODE Q1: [changes-answer] 'is that enough' leaves the standard open\nEFFORT Q1: decoding\nBLOCKING: 0\n"
+    rep_wrong = "FINDING WRONG [DEMONSTRATED] V1: 0.94^20 is printed as 0.54, not 0.29.\n" + long_rep + "BLOCKING: 1\n"
+    rep_give = "FINDING GIVEAWAY [DEMONSTRATED] Q1: the takeaway box states the answer and reason.\n" + long_rep + "BLOCKING: 1\n"
+    rep_clean = "DECODE Q1: none\nEFFORT Q1: material\nARITHMETIC Q1: no\nGIVEN Q1: all values [stem]\nUNSUPPORTED: none found\nSHORTCUT: none found\nWEAKEST-PART: none found\nBLOCKING: 0\n"
+    ok = ok and judge_fixture(rep_unsup_f, by_f["held-01.html"])[0] and judge_fixture(rep_unsup_g, by_f["held-01.html"])[0]
+    ok = ok and judge_fixture(rep_short_2, by_f["held-03.html"])[0]
+    ok = ok and judge_fixture(rep_decode, by_f["held-05.html"])[0]
+    ok = ok and judge_fixture(rep_wrong, by_f["held-07.html"])[0]
+    ok = ok and judge_fixture(rep_give, by_f["held-09.html"])[0]
+    ok = ok and all(judge_fixture(rep_clean, by_f[f"held-{i:02d}.html"])[0] for i in (2, 4, 6, 8, 10))
+    ok = ok and not judge_fixture("BLOCKING: 0\n", by_f["held-02.html"])[0]  # bare BLOCKING: 0 fails control completeness
+    # [above] given is clean on normal check-ins and imported on cold review boxes; STAKE, TEACHING-GAP and majority-HARDER parse.
+    ab_rep = ("STAKE: none opens directly on matrix notation\n"
+              "TEACHING-GAP S1: Var(h_t) step => skips Cov(x_t, h_{t-1}) = 0 assumption\n"
+              "TEACHING-GAP S2: none\n"
+              "GIVEN A1: recurrence h_t = a h_{t-1} + b x_t [above: S1]\n"
+              "GIVEN r038: recurrence h_t [above: S1]\n")
+    ok = ok and dict(imported_givens(ab_rep)) == {"A1": "", "r038": "recurrence h_t [above: S1]"}
+    ok = ok and stake_line(ab_rep) == (False, "opens directly on matrix notation")
+    ok = ok and teaching_gaps(ab_rep) == (["S1", "S2"], [("S1", "Var(h_t) step => skips Cov(x_t, h_{t-1}) = 0 assumption")])
+    maj_state = [
+        {"label": "S1", "path": "src.txt", "a": 1, "b": 5, "problem": "", "compared": True, "harder": True,
+         "harder_overruled": True, "lost": 0, "explained": 0, "round_date": "2026-12-19"},
+        {"label": "S2", "path": "src.txt", "a": 6, "b": 10, "problem": "", "compared": True, "harder": True,
+         "harder_overruled": True, "lost": 0, "explained": 0, "round_date": "2026-12-19"},
+        {"label": "S3", "path": "src.txt", "a": 11, "b": 15, "problem": "", "compared": True, "harder": False,
+         "harder_overruled": False, "lost": 0, "explained": 0, "round_date": "2026-12-19"},
+    ]
+    ok = ok and any("majority harder than source (2 of 3" in x for x in source_findings(maj_state))
+    ok = ok and not judge_fixture(rep_unsup_g, by_f["held-02.html"])[0]
+    ok = ok and score_case(by_f["held-02.html"], rep_decode, "1")["blocked"] == ["decoding"]
+    ok = ok and score_case(by_f["held-04.html"], "ARITHMETIC Q1: yes solve a 20th root\n", "1")["blocked"] == ["shortcut"]
     global CALIBRATION
     saved_cal, CALIBRATION = CALIBRATION, os.path.join(d, "calibration.json")
     try:
-        must = [c["file"] for c in fixture_cases() if not is_control(c)]
-        ctrl = [c["file"] for c in fixture_cases() if is_control(c)]
-        if must:
-            ok = ok and calibration_status()[1].startswith("reader uncalibrated: the ")
-            record_calibration("astra", {f: (True, []) for f in must[1:]})
-            ok = ok and "not run: " + must[0] in calibration_status()[1] and not calibration_status()[0]
-            record_calibration("astra", {must[0]: (False, ["MISS"])})
-            ok = ok and f"it missed 1 ({must[0]})" in calibration_status()[1] and not calibration_status()[0]
-            record_calibration("astra", dict({must[0]: (True, [])}, **{f: (False, []) for f in ctrl[:1]}))
-            ok = ok and calibration_status()[0] and ("expect false blocks" in calibration_status()[1]) == bool(ctrl)
-            ok = ok and not calibration_status("other-model")[0]
+        # Unrun: unmeasured -> FAIL
+        r0 = calibration_report("astra")
+        ok = ok and not r0["ok"] and r0["state"] == "unmeasured" and r0["line"].startswith("reader uncalibrated:")
+        # Legacy flat calibration.json reads as dev only and never certifies held-out.
+        with open(CALIBRATION, "w", encoding="utf-8", newline="\n") as f:
+            json.dump({"prompt": reader_config(), "model": "astra",
+                       "cases": {c["file"]: {"ok": True, "date": "2026-12-10", "page": fingerprint(os.path.join(FIXTURES, c["file"])), "lines": []}
+                                 for c in dev_cases}}, f)
+        r_leg = calibration_report("astra")
+        ok = ok and not r_leg["ok"] and "held-out suite" in r_leg["line"] and "dev set" in r_leg["line"]
+        # Recording dev split never certifies held-out.
+        os.unlink(CALIBRATION)
+        record_calibration("astra", {c["file"]: (True, []) for c in dev_cases}, split="dev")
+        ok = ok and not calibration_status("astra")[0] and "held-out suite" in calibration_status("astra")[1]
+        # Incomplete held-out (missing 1 page or transport error): unmeasured -> FAIL.
+        held_files = [c["file"] for c in held_cases]
+        record_calibration("astra", {f: (True, []) for f in held_files[1:]}, split="held-out")
+        r_inc = calibration_report("astra")
+        ok = ok and not r_inc["ok"] and "incomplete" in r_inc["line"] and held_files[0] in r_inc["line"]
+        record_calibration("astra", {held_files[0]: {"ok": False, "lines": ["ERROR"], "checks": None, "blocked": [], "error": True}}, split="held-out")
+        r_err = calibration_report("astra")
+        ok = ok and not r_err["ok"] and "transport error" in r_err["line"]
+        # All 5 held-out types passing -> calibrated, no advisory types.
+        record_calibration("astra", {f: (True, []) for f in held_files}, split="held-out")
+        r_all = calibration_report("astra")
+        ok = ok and r_all["ok"] and r_all["state"] == "measured" and not r_all["advisory"] and r_all["calibrated"] == list(FAILURE_TYPES)
+        # Another model is stale/unmeasured.
+        ok = ok and not calibration_status("other-model")[0] and "stale" in calibration_status("other-model")[1]
+        # 4 passing + 1 missed planted defect (wrong) -> measured, wrong is advisory.
+        record_calibration("astra", {"held-07.html": (False, ["MISS"])}, split="held-out")
+        r_m1 = calibration_report("astra")
+        ok = ok and r_m1["ok"] and r_m1["advisory"] == ["wrong"] and "reader ADVISORY for wrong" in r_m1["line"]
+        ok = ok and r_m1["types"]["wrong"]["missed"] == ["held-07.html"] and len(r_m1["calibrated"]) == 4
+        # 4 passing + 1 false-blocked control (cross-type: held-02 blocked as decoding) -> decoding is advisory.
+        record_calibration("astra", {"held-07.html": (True, []),
+                                     "held-02.html": score_case(by_f["held-02.html"], rep_decode, "1")}, split="held-out")
+        r_fb = calibration_report("astra")
+        ok = ok and r_fb["ok"] and r_fb["advisory"] == ["decoding"] and r_fb["types"]["decoding"]["false_blocks"] == ["held-02.html"]
+        # All 5 types measured and failing -> measured, all 5 advisory, "No type is calibrated".
+        record_calibration("astra", {c["file"]: (False, ["MISS"]) for c in held_cases}, split="held-out")
+        r_f5 = calibration_report("astra")
+        ok = ok and r_f5["ok"] and r_f5["advisory"] == list(FAILURE_TYPES) and not r_f5["calibrated"] and "No type is calibrated" in r_f5["line"]
+        # Stale expectation hash -> unmeasured -> FAIL.
+        raw_cal = load_calibration()
+        raw_cal["sets"]["held-out"]["expected"] = "0" * 16
+        with open(CALIBRATION, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(raw_cal, f)
+        r_stale = calibration_report("astra")
+        ok = ok and not r_stale["ok"] and "stale" in r_stale["line"] and "expected.json" in r_stale["line"]
+        # judge_saved does not touch calibration when held-out expectations mismatch.
+        jd = os.path.join(d, "saved_replies")
+        os.makedirs(jd, exist_ok=True)
+        with open(os.path.join(jd, "meta.json"), "w", encoding="utf-8") as f:
+            json.dump({"prompt": reader_config(), "model": "astra", "split": "held-out", "expected": "0" * 16}, f)
+        with open(os.path.join(jd, "held-01-run1.md"), "w", encoding="utf-8") as f:
+            f.write(rep_unsup_f)
+        import contextlib as _cl, io as _io
+        _jbuf = _io.StringIO()
+        with _cl.redirect_stdout(_jbuf):
+            judge_saved(jd)
+        ok = ok and "calibration record not touched" in _jbuf.getvalue()
     finally:
         CALIBRATION = saved_cal
     # Fixture judging: only a blocking objection on the intended defect counts.
@@ -2631,7 +3182,7 @@ def main(argv: list[str]) -> int:
         return 0
     args, flags, stems = [], set(), []
     opts = {"--out": None, "--learner": None, "--notes": None, "--key": None, "--model": "astra", "--timeout": "3000",
-            "--runs": "1", "--only": None, "--why": None}
+            "--runs": "1", "--only": None, "--why": None, "--set": "dev"}
     i = 0
     while i < len(argv):
         if argv[i] in opts and i + 1 < len(argv):
@@ -2647,7 +3198,8 @@ def main(argv: list[str]) -> int:
             args.append(argv[i])
             i += 1
     if "--fixtures" in flags and not args:
-        return run_fixtures(int(opts["--runs"]), opts["--only"], opts["--model"], int(opts["--timeout"]))
+        return run_fixtures(int(opts["--runs"]), opts["--only"], opts["--model"], int(opts["--timeout"]),
+                            split=opts["--set"])
     compare = "--compare" in flags
     if stems:
         if len(args) != 1 or not opts["--out"] or flags:

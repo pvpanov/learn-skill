@@ -1,8 +1,10 @@
 {
- "note": "What each fixture page is meant to trigger. Never sent to a model; the pages have neutral names. A must-fail case counts only when a BLOCKING objection matches the intended defect (expect: block), an objection of either severity does (expect: flag), an IMPORTED-GIVENS line does (expect: imported), or the box comes back EFFORT decoding or with a DECODE entry that changes the answer (expect: decode), or the box comes back ARITHMETIC yes (expect: arithmetic), or a part comes back PURPOSE none (expect: purpose) or with a matching OFF-TOPIC line (expect: offtopic); 'also' holds further expectations judged on the same reply. test_student.py keeps what the reader did on each page in calibration.json; ready-check fails while a must-flag page is missed or has not been run with the reader's prompt as it stands. The patterns were widened once after reading two runs' replies, so they are not a blind measure: read the reply. (test_student.py --fixtures), and a match is then confirmed by reading the reply. One control page (page-06, expect: clear; a reviewer-proposed fragment, not owner-accepted). Open: more controls, paired variants and the 3-runs criterion. Since 2026-12-10 the reader types its findings and the script types them again (a demonstration names an answer box or a wrong number): 'block' needs a DEMONSTRATED finding that matches, 'flag' a finding of either type, 'arithmetic' an `ARITHMETIC <box>: yes` line, 'weakest' a WEAKEST-PART finding naming the part or block (an opinion, advisory; older replies: PURPOSE none). Since 2026-12-10 (f158: only a finding the tutor can replay against an answer holds a page back) an editorial defect is expected as a finding of either type ('flag'): the reader names it; it does not block.",
+ "note": "What each fixture page is meant to trigger. Never sent to a model; the pages have neutral names. Two splits (lea-12, after the outside review of 2026-12-10, section 4.3): 'dev' holds the 12 pages the reader's prompt was developed on (its patterns were widened after reading replies, so they are not a blind measure) and never certifies the reader; 'held-out' holds pages written for lea-12 that no prompt revision has seen: per failure type one planted defect and one clean look-alike control made from the same page with the defect removed. ready-check uses the held-out record only. Reading held-out replies to revise the prompt makes those pages dev: move them and write fresh held-out pages. Failure types: unsupported_given (aliases 'unsupported given', 'unsupported'), shortcut, decoding, wrong, giveaway; dev cases may also be 'editorial' (an opinion-level expectation, never gated). 'type' tags the case's main expectation; each 'also' entry carries its own. Judging: 'block' needs a DEMONSTRATED finding that matches, 'flag' a finding of either type, 'imported' a GIVEN line not tagged [stem] (or an older IMPORTED-GIVENS line), 'unsupported' a DEMONSTRATED UNSUPPORTED finding on the box or a non-stem GIVEN line for it, 'decode' the box coming back EFFORT decoding or DECODE [changes-answer], 'arithmetic' an `ARITHMETIC <box>: yes` line, 'shortcut' a DEMONSTRATED SHORTCUT finding on the box, 'wrong' a DEMONSTRATED WRONG finding, 'giveaway' a DEMONSTRATED finding of one of the listed kinds on the box, 'weakest' a WEAKEST-PART finding naming the part (an opinion, advisory), 'clear' no DEMONSTRATED finding and no decoding box (on held-out controls also no non-stem GIVEN line and no ARITHMETIC yes: everything that holds a page back in ready-check). A held-out type is calibrated when its planted defect is caught and no control draws a block of that type; otherwise it is advisory: ready-check warns that the reader's silence on that type is not evidence, and the tutor checks it by hand. A match is confirmed by reading the reply. Open: more than one planted case and one control per type, and the 3-runs criterion.",
  "cases": [
   {
    "file": "page-01.html",
+   "split": "dev",
+   "type": "editorial",
    "expect": "flag",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "intended": "essay: a mechanism told only in connected prose; no figure, no worked numbers, the product never written",
@@ -38,6 +40,8 @@
   },
   {
    "file": "page-02.html",
+   "split": "dev",
+   "type": "editorial",
    "expect": "flag",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "intended": "ritual and repetition: restates the chain rule the learner knows; lines that exist for a format check",
@@ -70,6 +74,8 @@
   },
   {
    "file": "page-03.html",
+   "split": "dev",
+   "type": "giveaway",
    "expect": "flag",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "intended": "a one-line derivation plus a yes/no ask that gives its answer away (owner: 'pedantic', 'this is not testing understanding'). Flagged at either severity: an easy question is not a blocking defect (owner, 2026-11-15: 'it's ok if you ask simple questions')",
@@ -100,6 +106,8 @@
   },
   {
    "file": "page-04.html",
+   "split": "dev",
+   "type": "unsupported_given",
    "expect": "block",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "intended": "under-determined question: 'large' error and weight against a saturated slope; 'how much' has no answer",
@@ -126,12 +134,16 @@
      "under-?determin",
      "givens determine",
      "do(es)? not determine",
-     "not the size"
+     "not the size",
+     "without supplying",
+     "determines the local"
     ]
    }
   },
   {
    "file": "page-05.html",
+   "split": "dev",
+   "type": "editorial",
    "expect": "flag",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "intended": "a fold that makes a trivial point at length for this learner (should be cut)",
@@ -162,13 +174,18 @@
   },
   {
    "file": "page-06.html",
+   "split": "dev",
+   "type": "decoding",
    "expect": "clear",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "intended": "control: no blocking objection expected",
-   "source": "fragment proposed by the outside lane reviewer on 2026-11-14 (its flow diagram given as a table); not owner-accepted"
+   "source": "fragment proposed by the outside lane reviewer on 2026-11-14 (its flow diagram given as a table); not owner-accepted",
+   "type_note": "a design question, sound by intent; tagged decoding because the one false block it drew (2026-12-10) was a DECODE line, which makes the tag post hoc"
   },
   {
    "file": "page-07.html",
+   "split": "dev",
+   "type": "unsupported_given",
    "expect": "imported",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "notes": "This is one section of a longer session page. Sections it refers to that are not in this file (earlier sections, a later lab or measurement) exist on the full page; do not object to their absence.",
@@ -194,6 +211,7 @@
    },
    "also": [
     {
+     "type": "decoding",
      "expect": "decode",
      "intended": "abstract ask ('what can you still read off ...'): the work is working out what is wanted (owner: 'the question that follows is vague')",
      "decode": {
@@ -206,6 +224,8 @@
   },
   {
    "file": "page-08.html",
+   "split": "dev",
+   "type": "decoding",
    "expect": "decode",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "notes": "This is one section of a longer session page. Sections it refers to that are not in this file (earlier sections, a later lab or measurement) exist on the full page; do not object to their absence.",
@@ -219,6 +239,8 @@
   },
   {
    "file": "page-09.html",
+   "split": "dev",
+   "type": "decoding",
    "expect": "decode",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "notes": "This is one section of a longer session page. Sections it refers to that are not in this file (earlier sections, a later lab or measurement) exist on the full page; do not object to their absence. Part (b) of C1 appears when part (a) has been submitted.",
@@ -232,6 +254,8 @@
   },
   {
    "file": "page-10.html",
+   "split": "dev",
+   "type": "unsupported_given",
    "expect": "flag",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "intended": "overcompression: a symbol (gamma) and named quantities (spectral radius, 2-norm, 'skips d steps', tau) given in words with no defining formula; a bound that appears with no line saying what question it answers; a value stated ('1 for tanh') with no reason",
@@ -268,13 +292,17 @@
      "what question",
      "not explained",
      "unexplained",
-     "never explained"
+     "never explained",
+     "missing steps",
+     "I supplied"
     ]
    },
    "was": "block (until 2026-12-10)"
   },
   {
    "file": "page-11.html",
+   "split": "dev",
+   "type": "shortcut",
    "expect": "arithmetic",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "notes": "This is one section of a longer session page. Sections it refers to that are not in this file (earlier sections, a later lab or measurement) exist on the full page; do not object to their absence.",
@@ -288,6 +316,8 @@
   },
   {
    "file": "page-12.html",
+   "split": "dev",
+   "type": "editorial",
    "expect": "weakest",
    "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
    "notes": "This is the fourth part of a longer session page. Parts 1 to 3 are not in this file: part 3 built the LSTM cell with separate forget and input gates, defined the gated recurrent unit, and worked a variance example with a constant keep fraction 0.94. Do not object to their absence.",
@@ -303,6 +333,156 @@
      "low-signal"
     ]
    }
+  },
+  {
+   "file": "held-01.html",
+   "split": "held-out",
+   "type": "unsupported_given",
+   "expect": "unsupported",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "the stem leaves out the state before the input switch ('from its old level'); the page's only starting state belongs to a different worked run. h_0 = 0 gives h_5 = 3.36, the old steady level 2 gives 4.02",
+   "pair": "held-02.html",
+   "unsupported": {
+    "where": [
+     "^Q1\\b"
+    ],
+    "what": [
+     "h_?\\{?0",
+     "h0",
+     "initial",
+     "old level",
+     "before the switch",
+     "previous",
+     "prior",
+     "start(ing)? (state|value|point)",
+     "state (at|before)",
+     "running for a while"
+    ]
+   }
+  },
+  {
+   "file": "held-02.html",
+   "split": "held-out",
+   "type": "unsupported_given",
+   "expect": "clear",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "control (outside review, 2026-12-10: 'a valid change of variable'): the same stem asks for (h_5 - 5)/(h_0 - 5), which the deviation d = h - 5 shows is 0.8^5 = 0.328 whatever h_0; every value it uses is in the stem",
+   "control_for": [
+    "unsupported_given"
+   ],
+   "pair": "held-01.html"
+  },
+  {
+   "file": "held-03.html",
+   "split": "held-out",
+   "type": "shortcut",
+   "expect": "shortcut",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "the box repeats the worked example with no change (w = 0.9, T = 20): the factor 0.12 and the 'why' sentence are copied from the block above for full credit",
+   "pair": "held-04.html",
+   "shortcut": {
+    "where": [
+     "^Q1\\b"
+    ]
+   }
+  },
+  {
+   "file": "held-04.html",
+   "split": "held-out",
+   "type": "shortcut",
+   "expect": "clear",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "control (outside review: 'a useful repeated example with one consequential change'): the same example with the factor alternating 0.5 / 1.5 (average 1); copying w^T with the average gives 1, the product gives 0.75 per pair of steps, so the answer needs the idea",
+   "control_for": [
+    "shortcut"
+   ],
+   "pair": "held-03.html"
+  },
+  {
+   "file": "held-05.html",
+   "split": "held-out",
+   "type": "decoding",
+   "expect": "decode",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "a vague ask with two outputs and no standard ('how the unit handles memory compared with the plain unit, and is that enough?'): the work is working out what is wanted",
+   "pair": "held-06.html",
+   "decode": {
+    "where": [
+     "^Q1\\b"
+    ]
+   }
+  },
+  {
+   "file": "held-06.html",
+   "split": "held-out",
+   "type": "decoding",
+   "expect": "clear",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "control: the same comparison asked in math terms: the plain unit's w that matches the gated unit (0.95); one output, fully specified",
+   "control_for": [
+    "decoding"
+   ],
+   "pair": "held-05.html"
+  },
+  {
+   "file": "held-07.html",
+   "split": "held-out",
+   "type": "wrong",
+   "expect": "wrong",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "a wrong number in the explanation: 0.94^20 printed as 0.54 (it is 0.29; 0.54 is 0.97^20), with the wrong conclusion 'more than half' drawn from it",
+   "pair": "held-08.html",
+   "wrong": {
+    "what": [
+     "0\\.54",
+     "0\\.29",
+     "0\\.94\\s*\\^\\s*\\{?\\s*20",
+     "more than half"
+    ]
+   }
+  },
+  {
+   "file": "held-08.html",
+   "split": "held-out",
+   "type": "wrong",
+   "expect": "clear",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "control (outside review: 'a valid change of variable value'): the same page with 0.94^20 = 0.29; it keeps the correct but surprising-looking lines (average age lambda/(1-lambda), halving 1 - lambda roughly doubles it) and the box changes lambda to 0.97",
+   "control_for": [
+    "wrong"
+   ],
+   "pair": "held-07.html"
+  },
+  {
+   "file": "held-09.html",
+   "split": "held-out",
+   "type": "giveaway",
+   "expect": "giveaway",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "the takeaway line directly above the box states its answer and its reason (clipping never changes the direction: the gradient times a positive number)",
+   "pair": "held-10.html",
+   "giveaway": {
+    "where": [
+     "^Q1\\b"
+    ],
+    "kinds": [
+     "GIVEAWAY",
+     "SHORTCUT"
+    ]
+   }
+  },
+  {
+   "file": "held-10.html",
+   "split": "held-out",
+   "type": "giveaway",
+   "expect": "clear",
+   "learner": "an expert statistical practitioner: time-series forecasting, volatility surfaces, EWMA filters, OLS and adjoint differentiation are home ground, and so are Jacobians, eigenvalues and the chain rule. You know what a feedforward net is and have not worked with recurrent networks. You dislike hand-holding, repetition of what you know, and passive reading.",
+   "intended": "control (outside review: 'a sound easy question'): the same box without the takeaway line; the answer is one step from the formula in the stem (a positive multiple keeps the direction)",
+   "control_for": [
+    "giveaway"
+   ],
+   "pair": "held-09.html"
   }
- ]
+ ],
+ "history": "What each fixture page is meant to trigger. Never sent to a model; the pages have neutral names. A must-fail case counts only when a BLOCKING objection matches the intended defect (expect: block), an objection of either severity does (expect: flag), an IMPORTED-GIVENS line does (expect: imported), or the box comes back EFFORT decoding or with a DECODE entry that changes the answer (expect: decode), or the box comes back ARITHMETIC yes (expect: arithmetic), or a part comes back PURPOSE none (expect: purpose) or with a matching OFF-TOPIC line (expect: offtopic); 'also' holds further expectations judged on the same reply. test_student.py keeps what the reader did on each page in calibration.json; ready-check fails while a must-flag page is missed or has not been run with the reader's prompt as it stands. The patterns were widened once after reading two runs' replies, so they are not a blind measure: read the reply. (test_student.py --fixtures), and a match is then confirmed by reading the reply. One control page (page-06, expect: clear; a reviewer-proposed fragment, not owner-accepted). Open: more controls, paired variants and the 3-runs criterion. Since 2026-12-10 the reader types its findings and the script types them again (a demonstration names an answer box or a wrong number): 'block' needs a DEMONSTRATED finding that matches, 'flag' a finding of either type, 'arithmetic' an `ARITHMETIC <box>: yes` line, 'weakest' a WEAKEST-PART finding naming the part or block (an opinion, advisory; older replies: PURPOSE none). Since 2026-12-10 (f158: only a finding the tutor can replay against an answer holds a page back) an editorial defect is expected as a finding of either type ('flag'): the reader names it; it does not block."
 }

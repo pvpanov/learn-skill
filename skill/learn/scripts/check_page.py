@@ -76,7 +76,10 @@ def check_js(body: str, stype: str, where, line0: int, fails: list[str]) -> None
                      f"({BAD_CHARS[cp]}); use a {BSL}uXXXX escape")
     if stype not in JS_TYPES:
         return
-    node = shutil.which("node")
+    node = shutil.which("node") or next(
+        (p for p in ("C:/Program Files/nodejs/node.exe", "C:/Program Files (x86)/nodejs/node.exe") if os.path.isfile(p)),
+        None,
+    )
     if not node:
         fails.append("FAIL: node not on PATH; cannot run node --check")
         return
@@ -133,6 +136,16 @@ def check_scripts(text: str, page: str, assets: str, fails: list[str], info: dic
         info["local"].append(path)
         if os.path.basename(path) == SUBMIT_JS:
             info["submit"] = path
+            canonical = os.path.join(assets, SUBMIT_JS)
+            if os.path.isfile(canonical) and os.path.abspath(path) != os.path.abspath(canonical):
+                try:
+                    local_b = open(path, "rb").read().replace(b"\r\n", b"\n")
+                    canon_b = open(canonical, "rb").read().replace(b"\r\n", b"\n")
+                    if local_b != canon_b:
+                        fails.append(f"FAIL: local {path} differs from shared {canonical}: copy the shared "
+                                     f"{SUBMIT_JS} or delete the stale local copy")
+                except OSError:
+                    pass
         try:
             with open(path, "rb") as f:
                 js = f.read().decode("utf-8")
@@ -195,15 +208,24 @@ def answered_labels(path: str) -> set[str]:
             if isinstance(d, dict) and d.get("verdict") in ("right", "partial", "wrong", "answer", "noted")}
 
 
+def _skip_point_or_order(q: str, attrs: str, answered: set[str]) -> bool:
+    return bool(
+        not q
+        or re.match(r"(?i)(ask\s*:|review\b|r\d{3,}\b)", q)
+        or re.search(r"(?i)\bdata-no-point\b", attrs)
+        or re.search(r"""(?i)\bdata-kind\s*=\s*["']?(?:recollection|roleplay|retake|log)\b""", attrs)
+        or q in answered
+    )
+
+
 def point_findings(visible: str, text: str, answered: set[str]) -> list[str]:
     """A FAIL per open question box with no point line between the start of its box and its answer box. Not asked
     of Ask boxes, due reviews (the point of a recall prompt is the recall), boxes marked data-no-point (a drill or
-    vocabulary item) and boxes that already have their verdict."""
+    vocabulary item), practical recollection/roleplay/retake/log boxes, and boxes that already have their verdict."""
     out = []
     for m in QBOX_RE.finditer(visible):
         q = (m.group(2) or m.group(3) or "").strip()
-        if (not q or re.match(r"(?i)(ask\s*:|review\b|r\d{3,}\b)", q) or re.search(r"(?i)\bdata-no-point\b", m.group(1))
-                or q in answered):
+        if _skip_point_or_order(q, m.group(1), answered):
             continue
         opens = [o.start() for o in BOXQ_RE.finditer(visible, 0, m.start())]
         span = visible[opens[-1] if opens else max(0, m.start() - 3000):m.start()]
@@ -249,8 +271,7 @@ def order_findings(visible: str, text: str, answered: set[str]) -> list[str]:
     out = []
     for m in QBOX_RE.finditer(visible):
         q = (m.group(2) or m.group(3) or "").strip()
-        if (not q or re.match(r"(?i)(ask\s*:|review\b|r\d{3,}\b)", q) or re.search(r"(?i)\bdata-no-point\b", m.group(1))
-                or q in answered):
+        if _skip_point_or_order(q, m.group(1), answered):
             continue
         opens = [o.start() for o in BOXQ_RE.finditer(visible, 0, m.start())]
         if not opens:
@@ -273,6 +294,42 @@ def order_findings(visible: str, text: str, answered: set[str]) -> list[str]:
 EARLIER_FOLD_RE = re.compile(r"(?is)<details\b[^>]*>\s*<summary\b[^>]*>(.*?)</summary\s*>(.*?)</details\s*>")
 EARLIER_WORDS_RE = re.compile(r"(?i)\b(reference\s*:\s*parts?\b|done (?:on|earlier|before|last)\b|(?:earlier|previous|last) "
                               r"(?:session|sitting)\b|nothing new\b|already (?:done|answered|covered)\b)")
+
+
+GIVEN_P_RE = re.compile(r"(?is)<p\b[^>]*>\s*(?:<[^>]+>\s*)*Given\s*:(.*?)</p\s*>")
+CHECKIN_KIND_RE = re.compile(r"(?i)\b(?:quick\s*check|check-in)\b")
+GIVEN_CHECKIN_WORDS = 35
+
+
+def given_bloat_findings(visible: str, answered: set[str]) -> list[str]:
+    """WARN when an open quick-check / check-in box carries a bloated Given: paragraph (>35 words), which re-dumps
+    formulas and worked numbers from the explanation block directly above and turns the check-in into a read-off (f161)."""
+    out = []
+    for m in QBOX_RE.finditer(visible):
+        q = (m.group(2) or m.group(3) or "").strip()
+        if not q or q in answered or re.match(r"(?i)(ask\s*:|review\b|r\d{3,}\b)", q):
+            continue
+        opens = [o.start() for o in BOXQ_RE.finditer(visible, 0, m.start())]
+        if not opens:
+            continue
+        box_open_end = visible.find(">", opens[-1])
+        box_tag = visible[opens[-1]:box_open_end + 1] if box_open_end > opens[-1] else ""
+        span = visible[opens[-1]:m.start()]
+        is_checkin = (
+            bool(re.search(r"""(?i)\bdata-kind\s*=\s*["']?checkin\b""", box_tag + " " + m.group(1)))
+            or bool(CHECKIN_KIND_RE.search(span[:400]))
+            or bool(re.search(r"(?i)\bcheck\b", q))
+        )
+        if not is_checkin:
+            continue
+        for gm in GIVEN_P_RE.finditer(span):
+            body = " ".join(html_unescape(re.sub(r"(?s)<[^>]*>", " ", gm.group(1))).split())
+            wc = len(body.split())
+            if wc > GIVEN_CHECKIN_WORDS:
+                out.append(f"WARN line {line_of(visible, opens[-1] + gm.start())}: check-in \"{q}\" carries a {wc}-word "
+                           "Given: paragraph: adjacent check-ins may rely directly on the explanation block above "
+                           "([above]) without re-dumping its formulas or worked totals (f161)")
+    return out
 
 
 def earlier_findings(visible: str) -> list[str]:
@@ -330,6 +387,7 @@ def check(path: str, assets: str = DEFAULT_ASSETS, review: bool = False, evidenc
     if not p.qs and not info["dynamic_q"]:
         p.warns.append("WARN: no textarea[data-q] on the page")
     p.warns.extend(x for x in order if x.startswith("WARN"))
+    p.warns.extend(given_bloat_findings(visible, answered_labels(path)))
     for line in fails + p.warns:
         print(line)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -445,6 +503,27 @@ def selftest() -> int:
         if rc == 0 or "loads no submit mechanism" not in out or "script-rendered" not in out:
             ok = False
             print("selftest: page without a submit script should fail:" + chr(10) + out)
+        # Stale per-folder submit-to-tutor.js fails, and bloated check-in Given: warns (f167, f161).
+        stale_dir = os.path.join(d, "stale")
+        os.makedirs(stale_dir)
+        with open(os.path.join(stale_dir, SUBMIT_JS), "w", encoding="utf-8", newline="") as f:
+            f.write("// outdated copy" + chr(10))
+        stale_html = (
+            '<!doctype html><html><body><div class="box q" data-kind="checkin"><span class="kind">Quick check · A1</span>'
+            '<div class="part"><p class="point">Point: spot the sign flip.</p><p>Which sign flips?</p>'
+            '<p class="src">Given: ' + ("word " * 40) + '</p><textarea data-q="A1"></textarea></div></div>'
+            '<script src="submit-to-tutor.js" data-drafts="off"></script></body></html>' + chr(10)
+        )
+        sp = os.path.join(stale_dir, "stale.html")
+        with open(sp, "w", encoding="utf-8", newline="") as f:
+            f.write(stale_html)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            src_rc = check(sp, assets)
+        sout = buf.getvalue()
+        if src_rc == 0 or "differs from shared" not in sout or 'check-in "A1" carries a 40-word Given:' not in sout:
+            ok = False
+            print("selftest: stale local submit-to-tutor.js / bloated check-in Given failed:" + chr(10) + sout)
         print("selftest: OK" if ok else "selftest: FAILED")
         return 0 if ok else 1
     finally:

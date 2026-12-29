@@ -26,6 +26,14 @@ short attempt, not every movement.
 Traps are mostly off here, except one: you misjudge a take on purpose and see whether they catch it.
 Never give false technique advice.
 
+**Study-page markup for live performance, recollection and roleplay boxes:** mark boxes where the owner logs a
+real-world recollection, types an in-character roleplay turn, or records/evaluates a take with
+`data-kind="recollection"`, `data-kind="roleplay"`, `data-kind="retake"`, or `data-kind="log"` on the
+`<textarea data-q="...">`. `submit-to-tutor.js`, `check_page.py`, `render_check.py`, `test_student.py` and
+`learn.py` treat those boxes consistently: no Hint button is shown, no `<p class="point">` ritual is forced, and
+a practical page whose static boxes are all live performance/roleplay/recollection/log boxes (with 0 `data-explain`
+blocks) owes no blind-solver round or key comparison.
+
 ## Piano (silent piano over MIDI)
 
 1. Capture with `scripts/midi_capture.py` (check `--list` first; the first session verifies the
@@ -162,6 +170,11 @@ what they did with what they rehearsed. Real conversations count for more than r
   only; at rollout it is superseded (`review supersede`) and each word gets its own item from a fresh attempt
   (`review add --supersedes`), never the combined interval. On a later miss, only the word that failed is
   revisited.
+  **On a topic whose words go to Anki** (`references/anki.md`) the item also gets its learner-facing card
+  (`--answer`, the word with its article; `--extra` for forms and accepted variants) and is handed to Anki: word
+  checks leave the page, and the 9 review minutes go to patterns. The hard words Anki reports come back in a
+  fresh context in the main activity, never as a review box. Phrases and structures that need a sentence stay
+  with the tutor (`--tutor-only`).
 - **Due reviews take at most 9 minutes of a 30-minute session** (pilot design, 2026-12-12, replacing "about a
   third" of 2026-11-22: that day 19 word and 9 pattern reviews were due, 55½ planned minutes at 1½ a word and 3
   a pattern, at least seven blocks at 9 minutes, and the page had carried whatever did not fit). All reviews
@@ -279,8 +292,12 @@ link shown under the prompt, for news and video items, since `en` is plain text)
   baseline draw needs no `Theme:` line (official material; `prep-check` reads the draw). An explicit lesson
   request wins. A repeated sample uses comparable fresh material. A short sample informs instruction and cannot
   establish a CEFR level. When every feasible row has its sample, the draw returns to the weighted rotation.
-- **An ordinary 30-minute lesson:** five to nine minutes of reviews, fifteen for one meaningful task, the
-  balance for diagnosis and another attempt. The task comes first when a warm-up could supply its answer, and
+- **An ordinary 30-minute lesson:** five to nine minutes of reviews, fifteen for one meaningful communicative task,
+  the balance for diagnosis and another attempt. **Uncued communicative choice comes before and after targeted form
+  drills:** open or anchor the main task with a short uncued message/response where the owner chooses the
+  connectors and clause order themselves, drill only the 1–2 forms that actually need repair, and close with an
+  uncued transfer response—never a 13-card stack where every prompt pre-names the exact connector (`"use 'omdat'"`)
+  and removes structure selection. The task comes first when a warm-up could supply its answer, and
   the original attempt is kept once feedback starts.
 
 **Delivery.** Delivery needs audio. Until it's validated, judge content and structure from text,

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Section</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 24px 16px; }
+.box { border: 1px solid #d8dfe3; border-radius: 8px; padding: 16px; margin: 12px 0; }
+.q { border-left: 3px solid #0f6e78; }
+.kind { font: 500 0.75rem/1 monospace; text-transform: uppercase; color: #0f6e78; }
+.point { font-size: 0.88rem; color: #5a6872; }
+.take { background: #e2f1f2; border-radius: 6px; padding: 10px 12px; }
+textarea { width: 100%; min-height: 5rem; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h2>Clipping an exploding gradient</h2>
+    <div class="box" data-explain="C1">
+      <p>When the recurrent factor exceeds one, the gradient sent back through many steps can grow geometrically, and a single update can throw the weights far from where training had brought them. Clipping by norm caps the size of the update. With threshold \(c &gt; 0\) and gradient \(g\):</p>
+      \[ g \;\leftarrow\; g \cdot \min\!\Big(1, \frac{c}{\lVert g \rVert}\Big) . \]
+      <p>Worked example: \(c = 3\), \(g = (6, -8)\), \(\lVert g \rVert = 10\). The factor is \(\min(1, 3/10) = 0.3\), and the clipped gradient is \((1.8, -2.4)\), of norm 3.</p>
+    </div>
+    <div class="box q">
+      <span class="kind">Q1</span>
+      <p class="point">Point: what clipping does and does not change about an update.</p>
+      <p>Clipping at \(c = 3\) replaces a gradient \(g\) by \(g \cdot \min(1, 3/\lVert g \rVert)\). Can it ever change the direction of the update step, for any \(g \ne 0\)? Say why in one line.</p>
+      <textarea data-q="Q1" aria-label="Answer to Q1"></textarea>
+    </div>
+  </section>
+</main>
+</body>
+</html>

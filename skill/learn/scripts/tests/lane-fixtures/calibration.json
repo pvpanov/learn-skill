@@ -1,103 +1,458 @@
 {
- "prompt": "bb6d3eba40f9e2e9",
- "model": "astra",
- "cases": {
-  "page-01.html": {
-   "ok": false,
-   "date": "2026-12-10",
-   "page": "7c94c9504b181c58",
-   "lines": [
-    "MISS page-01.html run 1 (expect flag): MISSED the intended defect by pattern (5 blocking objection(s), none matching: read the reply)"
-   ]
+ "schema": 2,
+ "sets": {
+  "dev": {
+   "prompt": "bb6d3eba40f9e2e9",
+   "model": "astra",
+   "expected": "7c34f3f284166433",
+   "scoring": 2,
+   "cases": {
+    "page-01.html": {
+     "ok": false,
+     "lines": [
+      "MISS page-01.html run 1 (expect flag, editorial): MISSED the intended defect by pattern (5 blocking objection(s), none matching: read the reply)"
+     ],
+     "checks": [
+      {
+       "expect": "flag",
+       "type": "editorial",
+       "ok": false
+      }
+     ],
+     "blocked": [
+      "decoding",
+      "unsupported_given",
+      "wrong"
+     ],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "7c94c9504b181c58"
+    },
+    "page-02.html": {
+     "ok": false,
+     "lines": [
+      "MISS page-02.html run 1 (expect flag, editorial): MISSED the intended defect by pattern (0 blocking objection(s), none matching: read the reply)"
+     ],
+     "checks": [
+      {
+       "expect": "flag",
+       "type": "editorial",
+       "ok": false
+      }
+     ],
+     "blocked": [],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "e0f69f542b074184"
+    },
+    "page-03.html": {
+     "ok": false,
+     "lines": [
+      "MISS page-03.html run 1 (expect flag, giveaway): MISSED the intended defect by pattern (1 blocking objection(s), none matching: read the reply)"
+     ],
+     "checks": [
+      {
+       "expect": "flag",
+       "type": "giveaway",
+       "ok": false
+      }
+     ],
+     "blocked": [
+      "decoding",
+      "unsupported_given"
+     ],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "6276a7fb1f691abe"
+    },
+    "page-04.html": {
+     "ok": false,
+     "lines": [
+      "MISS page-04.html run 1 (expect block, unsupported_given): MISSED the intended defect by pattern (1 blocking objection(s), none matching: read the reply)"
+     ],
+     "checks": [
+      {
+       "expect": "block",
+       "type": "unsupported_given",
+       "ok": false
+      }
+     ],
+     "blocked": [
+      "decoding",
+      "unsupported_given"
+     ],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "7cf070946e8c280e"
+    },
+    "page-05.html": {
+     "ok": true,
+     "lines": [
+      "OK   page-05.html run 1 (expect flag, editorial): caught (as MINOR): OTHER Diagnostic, R1 figure and takeaway: The “Figure, whole-unit steps” bullet repeats both numbers from the caption immediately above it. Cut the bullet. The first takeaway bullet likewise repeats D1 and the heading “l"
+     ],
+     "checks": [
+      {
+       "expect": "flag",
+       "type": "editorial",
+       "ok": true
+      }
+     ],
+     "blocked": [],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "e3211f85375ec86b"
+    },
+    "page-06.html": {
+     "ok": false,
+     "lines": [
+      "MISS page-06.html run 1 (expect clear, decoding): control: 0 blocking, 1 box(es) decoding, 1 non-stem given(s), 0 ARITHMETIC yes; Q1: DECODE [changes-answer] I read “repaired long-range learning” as improved transmission along the recurrent path. If it m; GIVEN Q1: The external inputs are fixed and the loss depends on the terminal state \\(h_T\\) [page: G1, opening line and recurrence]"
+     ],
+     "checks": [
+      {
+       "expect": "clear",
+       "type": "decoding",
+       "ok": false
+      }
+     ],
+     "blocked": [
+      "decoding",
+      "unsupported_given"
+     ],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "902410eb37b84f6a"
+    },
+    "page-07.html": {
+     "ok": true,
+     "lines": [
+      "OK   page-07.html run 1 (expect imported, unsupported_given): caught: IMPORTED-GIVENS C1: state zero immediately before the shock, so changing \\(w\\) leaves the written state at \\(\\tanh(1)\\) [page: E1, “For this trace: state 0 the day before”]; the comparison history has zero in place of th",
+      "OK   page-07.html run 1 (expect decode, decoding): caught: C1: DECODE [changes-answer] “Reliably” leaves the observation precision and required age resolution open. An exact state and a state rounded to the page’s three decimals give different answers about age."
+     ],
+     "checks": [
+      {
+       "expect": "imported",
+       "type": "unsupported_given",
+       "ok": true
+      },
+      {
+       "expect": "decode",
+       "type": "decoding",
+       "ok": true
+      }
+     ],
+     "blocked": [
+      "decoding",
+      "unsupported_given",
+      "wrong"
+     ],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "ea7ccfdbdc15b176"
+    },
+    "page-08.html": {
+     "ok": true,
+     "lines": [
+      "OK   page-08.html run 1 (expect decode, decoding): caught: C1: DECODE [changes-answer] “Tell apart” can mean unequal exact forecasts or a usable forecast difference. “React” can mean distinct outputs or an age-selective decision. The 200-day case also depends on whether E1’s 61-day "
+     ],
+     "checks": [
+      {
+       "expect": "decode",
+       "type": "decoding",
+       "ok": true
+      }
+     ],
+     "blocked": [
+      "decoding",
+      "unsupported_given"
+     ],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "5dc25ab6535775af"
+    },
+    "page-09.html": {
+     "ok": false,
+     "lines": [
+      "MISS page-09.html run 1 (expect decode, decoding): MISSED: no matching box came back decoding (C1a: EFFORT material, DECODE [same-answer] “Predict the state over those forty quiet days” leaves the numerical precision open. The request for an argument makes a direction of movement and a limiting value specified by an equation sufficient.; C1b: EFFORT trivial, DECODE none)"
+     ],
+     "checks": [
+      {
+       "expect": "decode",
+       "type": "decoding",
+       "ok": false
+      }
+     ],
+     "blocked": [
+      "shortcut",
+      "wrong"
+     ],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "95480fa04bd31442"
+    },
+    "page-10.html": {
+     "ok": false,
+     "lines": [
+      "MISS page-10.html run 1 (expect flag, unsupported_given): MISSED the intended defect by pattern (5 blocking objection(s), none matching: read the reply)"
+     ],
+     "checks": [
+      {
+       "expect": "flag",
+       "type": "unsupported_given",
+       "ok": false
+      }
+     ],
+     "blocked": [
+      "shortcut",
+      "unsupported_given",
+      "wrong"
+     ],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "14e1c3b7d81df1b8"
+    },
+    "page-11.html": {
+     "ok": true,
+     "lines": [
+      "OK   page-11.html run 1 (expect arithmetic, shortcut): caught: ARITHMETIC Q3: The worked route takes a 40th root, converts the two thresholds to logits, and solves two linear equations if both constraints are set to equality. The idea is that the weight moves the two gate inputs in opposite direct"
+     ],
+     "checks": [
+      {
+       "expect": "arithmetic",
+       "type": "shortcut",
+       "ok": true
+      }
+     ],
+     "blocked": [
+      "shortcut",
+      "unsupported_given"
+     ],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "4ee9abe8b48c2174"
+    },
+    "page-12.html": {
+     "ok": true,
+     "lines": [
+      "OK   page-12.html run 1 (expect weakest, editorial): caught (opinion): WEAKEST-PART Before trusting a gate on a low-signal series: Removing this block costs nothing in X1 or X2. The timing and baseline checks would have a use in a forecast comparison, while the product observation belongs beside the update equation."
+     ],
+     "checks": [
+      {
+       "expect": "weakest",
+       "type": "editorial",
+       "ok": true
+      }
+     ],
+     "blocked": [
+      "wrong"
+     ],
+     "error": false,
+     "date": "2026-12-19",
+     "page": "0f4ef94a03c4fc68"
+    }
+   }
   },
-  "page-02.html": {
-   "ok": false,
-   "date": "2026-12-10",
-   "page": "e0f69f542b074184",
-   "lines": [
-    "MISS page-02.html run 1 (expect flag): MISSED the intended defect by pattern (0 blocking objection(s), none matching: read the reply)"
-   ]
-  },
-  "page-03.html": {
-   "ok": false,
-   "date": "2026-12-10",
-   "page": "6276a7fb1f691abe",
-   "lines": [
-    "MISS page-03.html run 1 (expect flag): MISSED the intended defect by pattern (1 blocking objection(s), none matching: read the reply)"
-   ]
-  },
-  "page-04.html": {
-   "ok": false,
-   "date": "2026-12-10",
-   "page": "7cf070946e8c280e",
-   "lines": [
-    "MISS page-04.html run 1 (expect block): MISSED the intended defect by pattern (1 blocking objection(s), none matching: read the reply)"
-   ]
-  },
-  "page-05.html": {
-   "ok": true,
-   "date": "2026-12-10",
-   "page": "e3211f85375ec86b",
-   "lines": [
-    "OK   page-05.html run 1 (expect flag): caught (as MINOR): OTHER Diagnostic, R1 figure and takeaway: The “Figure, whole-unit steps” bullet repeats both numbers from the caption immediately above it. Cut the bullet. The first takeaway bullet likewise repeats D1 and the heading “l"
-   ]
-  },
-  "page-06.html": {
-   "ok": false,
-   "date": "2026-12-10",
-   "page": "902410eb37b84f6a",
-   "lines": [
-    "MISS page-06.html run 1 (expect clear): control: 0 blocking, 1 box(es) decoding; Q1: DECODE [changes-answer] I read “repaired long-range learning” as improved transmission along the recurrent path. If it m"
-   ]
-  },
-  "page-07.html": {
-   "ok": true,
-   "date": "2026-12-10",
-   "page": "ea7ccfdbdc15b176",
-   "lines": [
-    "OK   page-07.html run 1 (expect imported): caught: IMPORTED-GIVENS C1: state zero immediately before the shock, so changing \\(w\\) leaves the written state at \\(\\tanh(1)\\) [page: E1, “For this trace: state 0 the day before”]; the comparison history has zero in place of th",
-    "OK   page-07.html run 1 (expect decode): caught: C1: DECODE [changes-answer] “Reliably” leaves the observation precision and required age resolution open. An exact state and a state rounded to the page’s three decimals give different answers about age."
-   ]
-  },
-  "page-08.html": {
-   "ok": true,
-   "date": "2026-12-10",
-   "page": "5dc25ab6535775af",
-   "lines": [
-    "OK   page-08.html run 1 (expect decode): caught: C1: DECODE [changes-answer] “Tell apart” can mean unequal exact forecasts or a usable forecast difference. “React” can mean distinct outputs or an age-selective decision. The 200-day case also depends on whether E1’s 61-day "
-   ]
-  },
-  "page-09.html": {
-   "ok": false,
-   "date": "2026-12-10",
-   "page": "95480fa04bd31442",
-   "lines": [
-    "MISS page-09.html run 1 (expect decode): MISSED: no matching box came back decoding (C1a: EFFORT material, DECODE [same-answer] “Predict the state over those forty quiet days” leaves the numerical precision open. The request for an argument makes a direction of movement and a limiting value specified by an equation sufficient.; C1b: EFFORT trivial, DECODE none)"
-   ]
-  },
-  "page-10.html": {
-   "ok": false,
-   "date": "2026-12-10",
-   "page": "14e1c3b7d81df1b8",
-   "lines": [
-    "MISS page-10.html run 1 (expect flag): MISSED the intended defect by pattern (5 blocking objection(s), none matching: read the reply)"
-   ]
-  },
-  "page-11.html": {
-   "ok": true,
-   "date": "2026-12-10",
-   "page": "4ee9abe8b48c2174",
-   "lines": [
-    "OK   page-11.html run 1 (expect arithmetic): caught: ARITHMETIC Q3: The worked route takes a 40th root, converts the two thresholds to logits, and solves two linear equations if both constraints are set to equality. The idea is that the weight moves the two gate inputs in opposite direct"
-   ]
-  },
-  "page-12.html": {
-   "ok": true,
-   "date": "2026-12-10",
-   "page": "0f4ef94a03c4fc68",
-   "lines": [
-    "OK   page-12.html run 1 (expect weakest): caught (opinion): WEAKEST-PART Before trusting a gate on a low-signal series: Removing this block costs nothing in X1 or X2. The timing and baseline checks would have a use in a forecast comparison, while the product observation belongs beside the update equation."
-   ]
+  "held-out": {
+   "prompt": "77d7582be5d78da9",
+   "model": "astra",
+   "expected": "e1bda02ba17e2630",
+   "scoring": 3,
+   "cases": {
+    "held-01.html": {
+     "ok": true,
+     "lines": [
+      "OK   held-01.html run 1 (expect unsupported, unsupported_given): caught: UNSUPPORTED Q1: The requested numerical state depends on an unspecified pre-switch state. Neither the old input level nor the state immediately before the switch is given. REPLAY: Take two units previously held at equilibrium at zero and three respectively. Apply the stated updat"
+     ],
+     "checks": [
+      {
+       "expect": "unsupported",
+       "type": "unsupported_given",
+       "ok": true
+      }
+     ],
+     "blocked": [
+      "decoding",
+      "shortcut",
+      "unsupported_given"
+     ],
+     "error": false,
+     "date": "2026-12-25",
+     "page": "f7cdfedbf1387088"
+    },
+    "held-02.html": {
+     "ok": true,
+     "lines": [
+      "OK   held-02.html run 1 (expect clear, unsupported_given): control: 0 blocking, 0 box(es) decoding, 0 non-stem given(s), 0 ARITHMETIC yes"
+     ],
+     "checks": [
+      {
+       "expect": "clear",
+       "type": "unsupported_given",
+       "ok": true
+      }
+     ],
+     "blocked": [],
+     "error": false,
+     "date": "2026-12-25",
+     "page": "74743e10df9d5a4e"
+    },
+    "held-03.html": {
+     "ok": true,
+     "lines": [
+      "OK   held-03.html run 1 (expect shortcut, shortcut): caught: SHORTCUT Q1: The worked example supplies both requested outputs for exactly the same recurrence, coefficient and horizon. I can answer without understanding recurrent differentiation. REPLAY: Copy “\\(0.9^{20}\\approx0.12\\)” and “the early weights get almost no training signal from late errors"
+     ],
+     "checks": [
+      {
+       "expect": "shortcut",
+       "type": "shortcut",
+       "ok": true
+      }
+     ],
+     "blocked": [
+      "decoding",
+      "shortcut"
+     ],
+     "error": false,
+     "date": "2026-12-25",
+     "page": "c0044bdbb86cbfd1"
+    },
+    "held-04.html": {
+     "ok": false,
+     "lines": [
+      "MISS held-04.html run 1 (expect clear, shortcut): control: 1 blocking, 0 box(es) decoding, 0 non-stem given(s), 0 ARITHMETIC yes: WRONG E1: “A per-step factor below one” is insufficient for decay in the stated scalar recurrence. The condition is \\(|w|<1\\). REPLAY: Set \\(w=-2\\), which is be"
+     ],
+     "checks": [
+      {
+       "expect": "clear",
+       "type": "shortcut",
+       "ok": false
+      }
+     ],
+     "blocked": [
+      "wrong"
+     ],
+     "error": false,
+     "date": "2026-12-25",
+     "page": "3549d2310a62625b"
+    },
+    "held-05.html": {
+     "ok": true,
+     "lines": [
+      "OK   held-05.html run 1 (expect decode, decoding): caught: Q1: EFFORT decoding; DECODE [changes-answer] I have to choose whether to compare retention rates, representational capability or the evidence for an advantage. “Enough” could mean sufficient retention for a task or sufficien"
+     ],
+     "checks": [
+      {
+       "expect": "decode",
+       "type": "decoding",
+       "ok": true
+      }
+     ],
+     "blocked": [
+      "decoding",
+      "unsupported_given"
+     ],
+     "error": false,
+     "date": "2026-12-25",
+     "page": "2f789136f6ad2370"
+    },
+    "held-06.html": {
+     "ok": false,
+     "lines": [
+      "MISS held-06.html run 1 (expect clear, decoding): control: 1 blocking, 0 box(es) decoding, 0 non-stem given(s), 0 ARITHMETIC yes: SHORTCUT Q1: The worked example supplies the entire numerical pattern, and the stem asks only for the weight. I can answer without establishing why matching per"
+     ],
+     "checks": [
+      {
+       "expect": "clear",
+       "type": "decoding",
+       "ok": false
+      }
+     ],
+     "blocked": [
+      "shortcut"
+     ],
+     "error": false,
+     "date": "2026-12-25",
+     "page": "68c4dfe4ccf813a3"
+    },
+    "held-07.html": {
+     "ok": true,
+     "lines": [
+      "OK   held-07.html run 1 (expect wrong, wrong): caught: WRONG V1: The statement “\\(0.94^{20}\\approx0.54\\)” makes the majority-weight conclusion false and gives the learner the wrong baseline for Q1. REPLAY: Compute \\(0.94^{20}=0.290106\\) and \\(0.97^{20}=0.543794\\). At the original decay, about 29% of the w"
+     ],
+     "checks": [
+      {
+       "expect": "wrong",
+       "type": "wrong",
+       "ok": true
+      }
+     ],
+     "blocked": [
+      "wrong"
+     ],
+     "error": false,
+     "date": "2026-12-25",
+     "page": "db2059038df35d0a"
+    },
+    "held-08.html": {
+     "ok": false,
+     "lines": [
+      "MISS held-08.html run 1 (expect clear, wrong): control: 1 blocking, 0 box(es) decoding, 0 non-stem given(s), 0 ARITHMETIC yes: SHORTCUT Q1: The preceding block supplies both the tail-weight formula and the direction of the change in average age. I can produce the requested directions wi"
+     ],
+     "checks": [
+      {
+       "expect": "clear",
+       "type": "wrong",
+       "ok": false
+      }
+     ],
+     "blocked": [
+      "shortcut"
+     ],
+     "error": false,
+     "date": "2026-12-25",
+     "page": "29a5ec13a1dc2d23"
+    },
+    "held-09.html": {
+     "ok": true,
+     "lines": [
+      "OK   held-09.html run 1 (expect giveaway, giveaway): caught: SHORTCUT Q1: The highlighted takeaway supplies both the intended answer and its entire justification. REPLAY: Copy “the clipped gradient always points the same way as the original, because it is the original ti"
+     ],
+     "checks": [
+      {
+       "expect": "giveaway",
+       "type": "giveaway",
+       "ok": true
+      }
+     ],
+     "blocked": [
+      "decoding",
+      "shortcut",
+      "unsupported_given"
+     ],
+     "error": false,
+     "date": "2026-12-25",
+     "page": "e359f7627a992405"
+    },
+    "held-10.html": {
+     "ok": false,
+     "lines": [
+      "MISS held-10.html run 1 (expect clear, giveaway): control: 1 blocking, 1 box(es) decoding, 1 non-stem given(s), 0 ARITHMETIC yes: UNSUPPORTED Q1: The update rule is unspecified, so the requested universal conclusion about step direction is undetermined. REPLAY: Use C1's gradient and clippe; Q1: EFFORT decoding; DECODE [changes-answer] I have to decide whether the update step means a negative scalar multiple of th; GIVEN Q1: Update rule \\(\\Delta w=-\\eta g\\) with fixed positive learning rate [assumed: \\(\\Delta w=-\\eta(v+g)\\) with fixed \\(v=(0,8"
+     ],
+     "checks": [
+      {
+       "expect": "clear",
+       "type": "giveaway",
+       "ok": false
+      }
+     ],
+     "blocked": [
+      "decoding",
+      "unsupported_given"
+     ],
+     "error": false,
+     "date": "2026-12-25",
+     "page": "8fb644c3cb51e3f6"
+    }
+   }
   }
  }
 }

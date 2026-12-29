@@ -13,13 +13,20 @@ runs on a page: the sections linked, the brief, and a box per question. The page
 (`prepare.md`, steps 4 and 5), and an adapted part follows its passage (`authoring.md`).
 
 - **Material:** a textbook chapter, paper or lecture notes, named with section numbers and a link. Check that the
-  source exists and that the sections cover what you say before naming them; link it per section for depth.
+  source exists and that the sections cover what you say before naming them; link it per section for depth. When a
+  source passage already explains a step more clearly than a summary would, assign that passage directly
+  (`SOURCE <id>: assigned: <file/pages and focus question>`) with a short notation bridge rather than writing a
+  compressed paraphrase that drops causal steps.
+- **Explanations:** open on a concrete problem or failure mode in the owner's domain (`STAKE`), show what breaks
+  under the simpler alternative before introducing a new mechanism, and keep causal connectives (`because`, `so`,
+  `but`) and non-trivial derivation assumptions (`Cov = 0`) in compact full sentences (`authoring.md` E1–E7).
 - **Problems:** the source's own exercises, its claims to derive or reproduce, or problems the owner poses,
-  each on the page where its idea appears, with its own formulas.
-- **Short questions along the reading are wanted** (owner, 2026-11-15: "questions don't have to be hard - simple
-  ones still help maintain the attention"). One or two per section, each a single plain ask that takes no
-  decoding: a quantity, a sign, a yes/no with one reason, in mathematical terms where the content is. Easy is
-  fine. What is not fine is a simple point wrapped in an ask that takes work to interpret.
+  each on the page where its idea appears.
+- **Short check-ins along the reading are wanted** (owner, 2026-11-15 & `f169`: "questions don't have to be hard -
+  simple ones still help maintain the attention"). Break exposition at natural prediction or decision boundaries
+  (~1.5 min per check-in in `prep-check`): ask one plain conceptual question on a changed condition using the
+  explanation block directly above (`[above]`) without re-dumping its formulas or worked totals into a bloated
+  `Given:` footer (`f161`). Easy is fine; decoding cost or re-reading 60 words of duplicated givens is not.
 - **The tutor's part besides the page:** answers to the owner's questions as they come, short, in the margin
   and in mathematical terms where the content is mathematical; the lab (below, "Building things"); grading
   the owner's solutions and derivations; a one-line note where the source is wrong or dated.

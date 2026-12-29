@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Section</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 24px 16px; }
+.box { border: 1px solid #d8dfe3; border-radius: 8px; padding: 16px; margin: 12px 0; }
+.q { border-left: 3px solid #0f6e78; }
+.kind { font: 500 0.75rem/1 monospace; text-transform: uppercase; color: #0f6e78; }
+.point { font-size: 0.88rem; color: #5a6872; }
+textarea { width: 100%; min-height: 5rem; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h2>An EWMA variance estimate is a linear recurrent unit</h2>
+    <div class="box" data-explain="V1">
+      <p>The exponentially weighted variance estimate, with daily return \(r_t\) and decay \(\lambda \in (0, 1)\):</p>
+      \[ \sigma^2_t = \lambda\,\sigma^2_{t-1} + (1 - \lambda)\,r_t^2 . \]
+      <p>It is a leaky unit whose input is the squared return. Unrolled \(K\) steps:</p>
+      \[ \sigma^2_t = (1 - \lambda) \sum_{k=0}^{K-1} \lambda^k\, r_{t-k}^2 \;+\; \lambda^K \sigma^2_{t-K} , \]
+      <p>so the returns from \(K\) or more days back carry total weight \(\lambda^K\), and the weights \((1-\lambda)\lambda^k\) put the average age of the data at \(\sum_k k\,(1-\lambda)\lambda^k = \lambda / (1 - \lambda)\) days.</p>
+      <p>With \(\lambda = 0.94\): the average age is \(0.94 / 0.06 \approx 15.7\) days, and \(0.94^{20} \approx 0.54\), so more than half of today's estimate still rests on returns from 20 or more days back.</p>
+      <p>Halving \(1 - \lambda\) (from 0.06 to 0.03) roughly doubles the average age, to \(0.97 / 0.03 \approx 32.3\) days.</p>
+    </div>
+    <div class="box q">
+      <span class="kind">Q1</span>
+      <p class="point">Point: which way \(\lambda\) moves the trade-off between a smooth estimate and a fast reaction.</p>
+      <p>In \(\sigma^2_t = \lambda\,\sigma^2_{t-1} + (1 - \lambda)\,r_t^2\), raise \(\lambda\) from 0.94 to 0.97. Does the total weight on returns from 20 or more days back rise or fall, and does the estimate react faster or slower to a jump in volatility?</p>
+      <textarea data-q="Q1" aria-label="Answer to Q1"></textarea>
+    </div>
+  </section>
+</main>
+</body>
+</html>

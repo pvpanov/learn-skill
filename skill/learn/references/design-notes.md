@@ -298,3 +298,127 @@ Not adopted from the review, or open:
 - **Database-rendered pages** (the drill book) are not read by the independent reader.
 - SKILL.md still carries dated owner quotes next to the rules they produced. Astra would move all chronology out;
   they were kept where the quote is the rule's only precise statement.
+
+## Authoring rules: the owner's words behind them
+
+`authoring.md` was moved unchanged out of `SKILL.md` on 2026-11-16 and by 2026-12-10 held 233 lines, each rule
+carrying its history. The outside review of the lane change set (Astra, 2026-12-10,
+`$LEARN_HOME/tutor-reviews/2026-12-10-astra-change-set-review.md`, section E; the change set it reviewed,
+`…/2026-12-10-lane-change-set.md`, section E) found that a list of rule names with a reader behind each is enforced
+by nothing, and asked for each check to be listed with the observable failure it detects. On 2026-12-19 the file
+became one row per rule (`E1`-`E18`, `F1`-`F2`, `Q1`-`Q18`) with its failure and detector; the dated words and
+incidents moved here, keyed by row. Quotes already recorded above are pointed to, not repeated. fNNN are rows of
+the feedback queue.
+
+- **E1, E14 (notes, not essays; figures, formulas, examples prepared).** Owner, 2026-11-09: "a bunch of
+  factoids/high level logic; no textbook is structured like that", "example and motivation would already come a
+  long way. and don't overcompress the material"; 2026-11-14: "a ton of essay-style text, not too many formulas,
+  pretty much NO ... visuals", "essay-style ... needs to go for learning materials. don't even need complete
+  sentences sometimes. also, ideally some itemized lists". The page behind the 11-14 words: "Visuals, formulas,
+  worked examples" above.
+- **E2 (a section opens with what is in hand).** Owner, 2026-11-15, on the opener "A tiny state sensitivity is
+  not yet a statement about a weight": "that's shit writing".
+- **E3 (a part opens on the question left open).** Owner, 2026-12-10, f155: "part 4 looks completely random and
+  out of nowhere - not clear what point you're trying to make"; three reader rounds had passed it. Fixture page-12
+  is that part 4.
+- **E4 (an adapted part follows its passage).** Owner, 2026-12-10, f156, after reading the book section itself:
+  "btw section 10.10.2 is way better written and easier to understand", "something was lost in the translation".
+- **E5 (abbreviations).** Owner, 2026-11-15, on "BPTT" used in a body line and a box heading without its long
+  form: "word is introduced randomly w/o deabbreviation"; "non-trivial abbreviations injected randomly". No script
+  check was built: an expert model reader may not notice an abbreviation it already knows.
+- **E6 (the symbol comes before its number).** Owner, 2026-11-15, f107: "do you understand that if you simply
+  defined gamma mathematically, a lot of questions disappear?", "it's good to give the intuitive version, but ...
+  needs to be accompanied by a precise formula"; 2026-12-09, f145: "you first use numbers, and only then define
+  symbols (e.g. first use 0.94, then say that alpha = 0.94)". On 2026-12-19 the owner flagged too much arithmetic
+  and numbers that hide which relations matter. "Example first" means a concrete case in named symbols, with
+  the decisive relations and assumptions stated before any computed numbers. To show how much weight remains
+  after ten steps, give the retained fraction `alpha^10` for a fixed keep fraction `0 < alpha < 1` first,
+  then `alpha^10 = 0.94^10 ≈ 0.54` for `alpha = 0.94`. Until `check_explanations.py` gained its
+  number-before-symbol WARN, the reader's first-unsupported-given question was the only check.
+- **E7 (a new construct, one requirement at a time).** Owner, 2026-12-09, f146: "the jump from RNN to LSTM is a
+  bit jarring ... i imagine that s, g, q, .. can be arrived at naturally". The demonstration in the running
+  example: with the tied update `a s + (1 - a) x`, keeping all of `s` forces `a = 1` and leaves no weight for `x`.
+- **E8-E12 (check-ins).** Owner, 2026-12-09, f147: "good to intersperse w/ more questions (to keep attention),
+  they don't have to be too complex (but also not too simple); kind of check-in for attention"; earlier,
+  2026-11-15: "simple ones still help maintain the attention". The pilot design (2026-12-12) made stages that serve
+  one decision one block: no mechanical check after every micro-step. Seen on the stateful-nets S2 page, part 3
+  (four check-ins added on 12-09). What the 12-09 set taught:
+  - the first set written that day asked for a cube root and for 0.94^9 x 0.02, and was replaced (E9, Q1);
+  - rejected by the reader the same day: "which moves faster after an event, which is noisier" (faster from which
+    start, noisier by which measure), "does closing the gate affect the next state" (a route that exists, or a
+    change that happens), and a product question whose two parts were both immediate (E9);
+  - "where does the tied unit's new state lie" handed over the one-step fact the later refutation exercise rests
+    on; its replacement, which of four gate settings the tied unit cannot reach, named the two operations the
+    later construction exercise needs, and was replaced too (E10);
+  - failed in front of the owner on 2026-12-10 (f150: "very strangely formulated", then "'within reach' - what
+    does that mean"): a stem that invented a design the page never showed (g = f "the other way round"), spent a
+    sentence on one day (f ~ 0, g ~ 0 "is then within reach") and then asked "which behaviour of the leaky unit on
+    an ordinary day is lost". The owner answered about the day the stem described (E11). It got past the post-cap
+    bind, which let a reworded stem through unread; the `--stem` read closed that.
+- **E13 (side questions in the margin).** Pilot design, 2026-12-12.
+- **Q1, Q2 (conceptual by default; the Point line).** Owner, 2026-12-09, f148: "don't make it about arithmetic",
+  "better - conceptual"; 2026-12-10, f153, after a section question that was a 40th root, a logit and two linear
+  equations: "not sure what i'm supposed to take out of Q3 other than do arithmetic", "or at least, make the point
+  clear". Fixture page-11 is that Q3. Keeping the method out of the Point line when choosing it is the point:
+  pilot design, 2026-12-12.
+- **Q4 (the stem carries its givens).** Owner, 2026-11-14: "for c1 you didn't tell me what h0 is"; the value
+  stood in a figure a hundred lines above the question. The reader had written "I inherit X from an earlier
+  section" about h0 in two rounds, and it was read past: hence every assumption line of the blind solve is read as
+  a possible missing given.
+- **Q5-Q8 (one output; asked mathematically; `Checks:`; easy is fine).** Owner, 2026-11-14 and 11-15, on four
+  wordings of one part: "the question that follows is vague"; "you have the talent of making things hard to
+  interpret"; "i will not answer this ... question b/c the bulk of thinking is understanding what you ... want
+  from me. ask me in math terms. what understanding are you checking?"; "you ask trivial [things] in a way where i
+  spend most of the time decoding you and not on the ... material"; 2026-11-15: "it's ok if you ask simple
+  questions btw, i can just go past them quickly. the problem is when you ask a trivial thing in a very
+  non-trivial matter and a lot of time is spent decoding". The consult and the withdrawn formal version are in
+  "Lane rework after the outside lane review" above.
+- **Q10 (the ask first).** Owner, 2026-12-10, f157: "X1 is formulated in a crappy way - the 'you may choose' etc
+  should come after the ask". A failure at first; it misfired on 11 practice-log boxes of the communication page
+  and became a warning (`recurring-feedback.md`, row `question-standard`).
+- **Q11 (hints written with the question).** Owner, 2026-12-10, f159: "hints should be prepared ahead of time
+  also"; "a limited number of them. when you make the question basically you also make the hint & have a critical
+  student agent review the adequacy".
+- **Q18 (completion problems).** Borrow review, 2026-11-09 ("Second harvest" above).
+- **Section-6 options (2026-12-19; confirmed 2026-12-26).** Frequent short conceptual check-ins stay in force (`f169`), priced at
+  1.5 min in `prep-check`, and `SOURCE <id>: assigned: ...` (confirmed by owner 2026-12-26) is a permanent default per part when
+  a source passage is already clearer than a paraphrase.
+
+## Three-model human-learning evaluation and tightening (Fable 5.2, GPT-6.3 Astra, Carbon; 2026-12-19)
+
+Prompted by the owner's observation that explanations on study pages are sometimes overly compressed, Fable 5.2,
+GPT-6.3 Astra, and Gemini Carbon independently audited the shared `learn` skill, its validation scripts, feedback
+history, and recent study pages across `concept`, `paper`, and `practical` topics (reviews and synthesis in
+`$LEARN_HOME/tutor-reviews/2026-12-19-*-human-learning-*.md`).
+
+1. **Why overcompression and stem bloat recurred together:**
+   - `SKILL.md`, `authoring.md` (E1/E15), `prepare.md`, and `page-skeleton.html` instructed authors to write
+     *"short lines, lists, fragments… what goes is the sentences around them"* and delete anything not required by
+     the exit box. Authors stripped domain motivation, failed-alternative setup, causal connectives (`because`,
+     `so`, `but`), and derivation assumptions (`Cov = 0`), leaving staccato bullet fragments and ritual `"Why:"`
+     tags (two recent study pages).
+   - Meanwhile `test_student.py` downgraded every explanation-only gap to non-blocking `[OPINION]`, allowed
+     `HARDER: yes` on 14 of 15 adapted source blocks (across three study pages) to be waved
+     through via 6-word `HARDER-OVERRULED` lines, and treated `[page: block directly above]` as an imported given—
+     driving authors to paste 40–95 word `Given:` re-dumps onto every 1-minute check-in (`f161`).
+2. **Replacement changes enacted across the shared lane (2026-12-19):**
+   - **Compact connected explanations & paired edit test:** replaced fragment/deletion rules in `SKILL.md`,
+     `authoring.md` (with concrete Bad vs Good contrasts), `prepare.md`, `concept.md`, and `page-skeleton.html`;
+     added first-class `STAKE` and per-block `TEACHING-GAP` checks to `test_student.py` and `learn.py ready-check`.
+   - **Adjacent `[above]` context for check-ins (`f161` item 2):** `test_student.py` now accepts `[above: <block>]`
+     for non-review boxes (cold review boxes `rNNN` still owe `[stem]`), and `check_page.py` warns on check-in
+     `Given:` paragraphs over 35 words.
+   - **Scoped `--source` & majority-`HARDER` stop (`f156`, `f168`):** added `SOURCE-OMIT` for deliberately out-of-scope
+     material, `SOURCE <id>: assigned: ...` for direct passage reading, and made >50% `HARDER: yes` across adapted
+     blocks a non-overrulable failure.
+   - **Native progressive reveal, stale-tab guard & cold-review Hint button (`f161` item 1, `f165`, `f167`):**
+     added `data-reveal-after="<box>"` (with logged `"Show anyway"` exposure and `render_check.py` reveal verification),
+     `pageHash` reload banner + `stale_page` rejection in `serve_page.py` / `submit-to-tutor.js`, automatic omission
+     of un-keyed `Hint` buttons on cold review boxes, and a `check_page.py` failure on stale local copies of
+     `submit-to-tutor.js`.
+   - **Readiness & cross-topic fixes:** restricted `learn.py topic prep --override` strictly to gate-side runner /
+     calibration blocks (refusing page-side FAILs), added `--page` to `topic next`/`topic prep` and default booked-session
+     resolution in `prep-check`/`ready-check`, weighted static box budgets (`1.5m` check-in, `2m` review, `5m` exercise),
+     added `data-kind="recollection|roleplay|retake|log"` support for practical pages, added upfront 3-way scope
+     selection + single-response exit to `paper.md` (`f170`), enforced control completeness in `test_student.py`
+     (`SCORING_VERSION = 3`), and trimmed `SESSION_CHECKLIST` from 28 to 10 live-judgement items.

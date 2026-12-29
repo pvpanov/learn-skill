@@ -11,7 +11,7 @@ Loads the page in headless Chrome with a fake `window.claude` (comments + an emp
   - every <figure> inside a data-explain block draws something: its svg/img/canvas renders at least 120x40 px
     (folds are opened first), an svg has marks, an img loaded (f074: explanations need figures that show);
   - a page whose static HTML has answer boxes renders at least one;
-  - with margin comments on (data-comments="on" on the script tag), every data-explain block has its Comment button.
+  - with margin comments on (the default; data-comments="off" on the script tag turns them off), every data-explain block has its Comment button.
 A db-driven page (items come from the artifact db) renders no items under the empty stub; that is not a FAIL.
 
 Why: 2026-11-09 a raw U+2028 in the tabpfn page's regex killed its script, so no Submit button rendered, and
@@ -65,9 +65,15 @@ window.addEventListener('unhandledrejection', function (e) { window.__errors.pus
 </script>"""
 
 DRIVER = """<script>
-// Folds are opened well before the measurement: a block inside one is laid out (its comment rail too) only then.
+window.__gatedInitial = 0;
+setTimeout(function () {
+  window.__gatedInitial = document.querySelectorAll('[data-reveal-after][data-tutor-gated]').length;
+}, 100);
+// Folds and progressive-reveal sections are opened well before measurement so figures, math and rails lay out.
 setTimeout(function () {
   Array.prototype.forEach.call(document.querySelectorAll('details'), function (d) { d.open = true; });
+  if (window.TutorSubmit && window.TutorSubmit.revealAll) window.TutorSubmit.revealAll();
+  Array.prototype.forEach.call(document.querySelectorAll('[data-hidden]'), function (d) { d.removeAttribute('data-hidden'); });
 }, 1800);
 setTimeout(function () {
   var boxes = Array.prototype.slice.call(document.querySelectorAll('textarea[data-q]'));
@@ -85,8 +91,12 @@ setTimeout(function () {
     else if (g.tagName.toLowerCase() === 'svg' && g.querySelectorAll('path, line, polyline, polygon, rect, circle, ellipse, text, image, use').length < 2) blank.push(blk + ': svg has no marks');
   });
   var wantHints = boxes.filter(function (t) {
-    var q = t.getAttribute('data-q') || '';
-    return !(t.closest && t.closest('.ask')) && !/^Ask[ ]*:/i.test(q) && !t.hasAttribute('data-no-hint');
+    var q = (t.getAttribute('data-q') || '').trim();
+    var noHint = (t.closest && t.closest('.ask')) || /^Ask[ ]*:/i.test(q) || t.hasAttribute('data-no-hint') ||
+      /^(?:recollection|roleplay|retake|log)$/i.test(t.getAttribute('data-kind') || '');
+    if (noHint) return false;
+    if (/^(?:review(?![a-z0-9_])|r[0-9]{3,}(?![a-z0-9_]))/i.test(q)) return t.hasAttribute('data-hints') || t.hasAttribute('data-with-hint');
+    return true;
   }).length;
   // Layout on a wide window (f152): how much of it the text column uses, whether the comment rail sits beside its
   // block, and whether a display formula scrolls sideways.
@@ -111,8 +121,11 @@ setTimeout(function () {
               winW: W, colW: Math.round(colW), railW: Math.round(railW), railBad: railBad, mathOver: mathOver,
               dispN: disp.length, pageScroll: document.documentElement.scrollWidth - W,
               hints: document.querySelectorAll('button.tutor-hint').length, wantHints: wantHints,
+              revealTotal: document.querySelectorAll('[data-reveal-after]').length,
+              revealGatedStart: window.__gatedInitial || 0,
+              revealStillGated: document.querySelectorAll('[data-reveal-after][data-tutor-gated]').length,
               figs: figs.length, blank: blank,
-              cmtOn: !!document.querySelector('script[src*="submit-to-tutor.js"][data-comments="on"]'),
+              cmtOn: !!document.querySelector('script[src*="submit-to-tutor.js"]:not([data-comments="off"])'),
               cmtBlocks: document.querySelectorAll('[data-explain]').length,
               cmtButtons: document.querySelectorAll('[data-explain] > .tutor-cmt-rail > button.tutor-cmt-add').length,
               verdicts: Array.prototype.filter.call(document.querySelectorAll('.tutor-verdict'), function (v) {
@@ -161,7 +174,7 @@ def render(page: Path) -> tuple[int, str]:
             doc = re.sub(r"(?i)(<head(?=[\s>])[^>]*>)", lambda m: m.group(1) + STUB, html, count=1)
         else:
             doc = '<!doctype html><html><head><meta charset="utf-8">' + STUB + "</head><body>" + html + "</body></html>"
-        doc = re.sub(r"(?i)</body>", DRIVER + "</body>", doc, count=1) if re.search(r"(?i)</body>", doc) else doc + DRIVER
+        doc = re.sub(r"(?i)</body>", lambda m: DRIVER + m.group(0), doc, count=1) if re.search(r"(?i)</body>", doc) else doc + DRIVER
         out = t / "page.html"
         out.write_text(doc, encoding="utf-8")
         try:
@@ -174,6 +187,8 @@ def render(page: Path) -> tuple[int, str]:
             return 2, "browser timed out"
     m = re.search(r'<pre id="RENDER_RESULT">(.*?)</pre>', r.stdout, re.S)
     if not m:
+        if r.returncode != 0 and not (r.stdout or "").strip():
+            return 2, f"browser could not run in this environment (exit {r.returncode}): run render_check outside sandbox"
         return 1, "FAIL page did not finish rendering (no result); stderr: " + (r.stderr or "")[-400:]
     raw = m.group(1).replace("&quot;", '"').replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
     res = json.loads(raw)
@@ -188,6 +203,11 @@ def render(page: Path) -> tuple[int, str]:
         fails.append(f"{res['boxes']} answer boxes but {res['buttons']} Submit buttons")
     if res.get("hints") != res.get("wantHints"):
         fails.append(f"{res.get('wantHints')} question/review boxes need a Hint button but {res.get('hints')} rendered")
+    if res.get("revealTotal"):
+        if res.get("revealGatedStart", 0) != res.get("revealTotal"):
+            fails.append(f"{res.get('revealTotal')} data-reveal-after block(s) on page, but {res.get('revealGatedStart', 0)} started gated")
+        if res.get("revealStillGated", 0):
+            fails.append(f"{res.get('revealStillGated')} data-reveal-after block(s) remained hidden during layout measurement")
     if static_boxes(html) and not res["boxes"]:
         fails.append("the HTML has answer boxes but none rendered")
     if res.get("cmtOn") and res.get("cmtButtons") != res.get("cmtBlocks"):
@@ -230,7 +250,10 @@ def render(page: Path) -> tuple[int, str]:
 
 def selftest() -> int:
     # f158: the sentence the page script shows in bold (leadPlan in submit-to-tutor.js), without a browser
-    node = shutil.which("node")
+    node = shutil.which("node") or next(
+        (p for p in ("C:/Program Files/nodejs/node.exe", "C:/Program Files (x86)/nodejs/node.exe") if os.path.isfile(p)),
+        None,
+    )
     if node:
         r = subprocess.run([node, str(Path(__file__).parent / "tests" / "test_lead.js"), str(ASSETS / "submit-to-tutor.js")],
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -258,11 +281,11 @@ def selftest() -> int:
         figs = t / "figs.html"
         figs.write_text(fig + '<div data-explain="S2"><figure><svg viewBox="0 0 400 120" style="width:100%"></svg>'
                         '</figure><figure><img src="missing.png" width="300" height="100"></figure></div>'
-                        '<textarea data-q="a"></textarea><script src="submit-to-tutor.js"></script>', encoding="utf-8")
+                        '<textarea data-q="a"></textarea><script src="submit-to-tutor.js" data-comments="off"></script>', encoding="utf-8")
         code, msg = render(figs)
         assert code == 1 and "S2 figure 2: svg has no marks" in msg and "S2 figure 3: image did not load" in msg, msg
         assert "S1 figure" not in msg and "3 explanation figure(s)" in msg, msg
-        figs.write_text(fig + '<textarea data-q="a"></textarea><script src="submit-to-tutor.js"></script>',
+        figs.write_text(fig + '<textarea data-q="a"></textarea><script src="submit-to-tutor.js" data-comments="off"></script>',
                         encoding="utf-8")
         code, msg = render(figs)
         assert code == 0 and "1 explanation figure(s) drawn" in msg, msg
@@ -275,7 +298,7 @@ def selftest() -> int:
         code, msg = render(figs)
         assert code == 0 and "2 Comment buttons" in msg, msg
         # f152: on a wide window the column uses the window, and the comment rail still sits beside its block.
-        lay = lambda css, attr="": (f'<style>{css}</style><div class="wrap"><div data-explain="E1"><p>text</p></div>'
+        lay = lambda css, attr=' data-comments="off"': (f'<style>{css}</style><div class="wrap"><div data-explain="E1"><p>text</p></div>'
                                     f'<textarea data-q="a"></textarea></div><script src="submit-to-tutor.js"{attr}></script>')
         figs.write_text(lay(".wrap{max-width:46rem;margin:0 auto}"), encoding="utf-8")
         code, msg = render(figs)
@@ -303,6 +326,20 @@ def selftest() -> int:
                         encoding="utf-8")
         code, msg = render(figs)
         assert code == 0 and "0 of 1 display formulas scroll sideways" in msg, msg
+        # Cold review Hint visibility + progressive reveal (data-reveal-after): r001 has no Hint button unless
+        # data-hints is set (r002), and a data-reveal-after="A1" block starts gated then lays out its figure and rail.
+        figs.write_text(
+            f'<style>{wide_css}</style><div class="wrap">'
+            '<textarea data-q="r001"></textarea>'
+            '<textarea data-q="r002" data-hints="2"></textarea>'
+            '<div data-explain="S1"><p>text</p></div><textarea data-q="A1"></textarea>'
+            '<div data-explain="S2" data-reveal-after="A1"><figure><svg viewBox="0 0 400 120" style="width:100%">'
+            '<rect width="200" height="60"/><text x="5" y="100">ok</text></svg></figure></div>'
+            '</div><script src="submit-to-tutor.js" data-comments="on"></script>',
+            encoding="utf-8",
+        )
+        code, msg = render(figs)
+        assert code == 0 and "3 answer boxes, 3 Submit buttons" in msg and "2 Comment buttons" in msg, msg
     print("selftest ok")
     return 0
 

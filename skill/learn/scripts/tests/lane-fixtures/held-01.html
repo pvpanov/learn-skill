@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Section</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 24px 16px; }
+.box { border: 1px solid #d8dfe3; border-radius: 8px; padding: 16px; margin: 12px 0; }
+.q { border-left: 3px solid #0f6e78; }
+.kind { font: 500 0.75rem/1 monospace; text-transform: uppercase; color: #0f6e78; }
+.point { font-size: 0.88rem; color: #5a6872; }
+textarea { width: 100%; min-height: 5rem; }
+table { border-collapse: collapse; } td, th { border-top: 1px solid #d8dfe3; padding: 4px 10px; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h2>A leaky unit after its input changes</h2>
+    <div class="box" data-explain="L1">
+      <p>A leaky unit keeps one state \(h_t\) and blends in each new input \(x_t\):</p>
+      \[ h_t = a\,h_{t-1} + (1-a)\,x_t, \qquad 0 &lt; a &lt; 1. \]
+      <p>With the input held at a constant level \(x\), the state stops moving where \(h = a\,h + (1-a)\,x\), that is at \(h = x\): the unit settles on the input level whatever \(a\) is, and \(a\) sets how fast it gets there.</p>
+      <p>Worked example: \(a = 0.9\), a unit switched on at \(h_0 = 0\), the input held at \(x = 2\) from step 1.</p>
+      <table>
+        <tr><th>\(t\)</th><td>0</td><td>1</td><td>2</td><td>3</td></tr>
+        <tr><th>\(h_t\)</th><td>0</td><td>0.2</td><td>0.38</td><td>0.542</td></tr>
+      </table>
+      <p>Each step closes a tenth of the remaining distance to the input level 2.</p>
+    </div>
+    <div class="box q">
+      <span class="kind">Q1</span>
+      <p class="point">Point: how far a leaky unit has moved a few steps after its input changes.</p>
+      <p>The unit \(h_t = 0.8\,h_{t-1} + 0.2\,x_t\) has been running for a while. At step 1 its input switches from its old level to a constant \(x_t = 5\) for every \(t \ge 1\). Give \(h_5\).</p>
+      <textarea data-q="Q1" aria-label="Answer to Q1"></textarea>
+    </div>
+  </section>
+</main>
+</body>
+</html>

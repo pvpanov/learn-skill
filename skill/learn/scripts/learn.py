@@ -68,6 +68,9 @@ An agent without the connector leaves them pending and `status` shows the drift.
                              (records the change; the row then AWAITS THE OWNER, it is not closed)
   python learn.py feedback accept ID --quote "<the owner's own words after using the changed thing>"
   python learn.py feedback reopen ID --quote "<the owner's words>"
+  python learn.py anki enable SLUG --deck "..." --collection PATH [--python PATH]   (opt-in per topic: its word items go
+                             to an Anki deck; references/anki.md. Then: anki check, anki seed [--dry-run], anki push
+                             [--dry-run], anki pull, anki hard, anki list, anki unlink IDS|--all --why [--remove-notes])
   python learn.py selftest
 
 Why the feedback commands detect repeats (owner, 2026-11-09: "repair the lane too, so we don't keep circling"):
@@ -515,6 +518,8 @@ def cmd_topic(st: State, args, now: dt.datetime) -> None:
         meta = st.topic(args.slug)
         new = {"date": parse_day(args.date, today).isoformat(), "minutes": args.minutes, "task": args.task,
                "slot": args.slot, "at": args.at, "prep": {"status": "pending", "note": ""}}
+        if getattr(args, "page", None):
+            new["page"] = args.page
         same = lambda ns: (ns["date"], ns.get("slot"), ns.get("at")) == (new["date"], new["slot"], new["at"])
         # A session whose start has passed was run (or missed): booking the next one closes it.
         keep = [ns for ns in booked(st, meta) if session_start(st, ns) > now and not same(ns)]
@@ -531,14 +536,24 @@ def cmd_topic(st: State, args, now: dt.datetime) -> None:
             rows = [ns for ns in rows if ns["date"] == day and (not args.slot or ns.get("slot") == args.slot)]
         if not rows:
             sys.exit(f"{args.slug}: no matching session booked")
+        if getattr(args, "page", None):
+            rows[0]["page"] = args.page
+            set_booked(st, meta, booked(st, meta))
+            st.save_topic(meta)
         prep = {"status": args.status, "note": args.note or ""}
         if args.status == "ready":  # ready means the slot-readiness gate passed (owner, 2026-11-09, f056)
             day = dt.date.fromisoformat(rows[0]["date"])
             out, _ = ready_findings(st, args.slug, day)
             fails = [msg for level, msg in out if level == "FAIL"]
+            page_fails = [m for m in fails if not is_gate_side_fail(m)]
             if fails and not args.override:
                 sys.exit(f"{args.slug}: ready-check fails for {day}; not marked ready:\n  " + "\n  ".join(fails)
-                         + "\nFix them before the slot (slot time is never spent on tooling), or pass --override \"<why>\".")
+                         + "\nFix them before the slot (slot time is never spent on tooling); --override \"<why>\" is "
+                           "permitted only for gate-side calibration/runner blocks.")
+            if page_fails and args.override:
+                sys.exit(f"{args.slug}: --override refused for {day}: {len(page_fails)} page-side defect(s) remain "
+                         "(--override may bypass only gate-side calibration or unavailable external runner blocks):\n  "
+                         + "\n  ".join(page_fails))
             prep["gate"] = f"override: {args.override}" if fails else f"ready-check passed {today.isoformat()}"
             prep["gate_version"] = GATE_VERSION
         rows[0]["prep"] = prep
@@ -588,13 +603,28 @@ def cmd_review(st: State, args, today: dt.date) -> None:
                "difficulty": None, "last_review": None, "interval": None, "reps": 0, "lapses": 0}
         if args.allow_soon:
             row["allow_soon"] = args.allow_soon
+        anki = anki_topic(st, args.topic)
+        if (args.front or args.extra) and not args.answer:
+            sys.exit("--front and --extra belong to a card: give its --answer too")
+        if args.answer:
+            if args.kind != "vocab":
+                sys.exit("--answer makes an Anki card, for vocab items only: patterns, sentences and context tasks "
+                         "stay with the tutor")
+            row["card"] = {"front": (args.front or args.prompt).strip(), "back": args.answer.strip(),
+                           "extra": (args.extra or "").strip()}
+        if args.tutor_only:
+            row["tutor_only"] = reason(args.tutor_only, "--tutor-only")
+        if anki and args.kind == "vocab" and not args.answer and not args.tutor_only:
+            sys.exit(f"{args.topic} sends its words to Anki: give the card's learner-facing answer (--answer \"de wijk\", "
+                     "with its article; --extra for a short note, --front when the card's cue differs from --prompt), "
+                     "or keep the item with the tutor (--tutor-only \"<why>\")")
         if args.target is not None:
             row["target"] = clean_target(args.target)
             if args.kind == "vocab" and len(targets_of(row)) > 1:
                 sys.exit("one target per item (pilot design, 2026-12-12: a hint or a miss on one word must not grade "
                          "another): add one vocab item per word")
         backlog = review_backlog(st, rows, args.topic, today)
-        if backlog and not args.error and not args.supersedes:
+        if backlog and not args.error and not args.supersedes and not (anki and row.get("card") and not row.get("tutor_only")):
             sys.exit(f"{backlog}: while more than one block is due, an item is added only for a new consequential "
                      "error or an unknown word (--error \"<what went wrong>\"), not for work that succeeded")
         if args.supersedes:
@@ -609,11 +639,18 @@ def cmd_review(st: State, args, today: dt.date) -> None:
         print(f"{row['id']} due {row['due']}: {row['prompt']}{target_tag(row)}")
         for msg in vocab_prompt_problems(row):  # said now, not at the next prep; never refused (a session is running)
             print(f"  note: prep-check will fail this: {msg}")
+        if anki and row.get("card") and not row.get("tutor_only"):
+            bad = card_problems(row)
+            for msg in bad:
+                print(f"  note: not handed to Anki until fixed: {msg}")
+            if not bad and not args.no_push:
+                anki_push(st, args.topic, ids=[row["id"]], soft=True, today=today)
     elif args.action == "result":
         row = next((r for r in rows if r["id"] == args.id), None)
         if not row:
             sys.exit(f"no review {args.id}")
         grade = GRADE_ALIASES.get(args.outcome, args.outcome)
+        refuse_handed(row, "it is graded in Anki")
         refuse_superseded(row, "grade the part items")
         if args.retry and args.correct:
             sys.exit("--retry records a repair; --correct replaces today's first-attempt grade: one or the other")
@@ -671,6 +708,7 @@ def cmd_review(st: State, args, today: dt.date) -> None:
         row = next((r for r in rows if r["id"] == args.id), None)
         if not row:
             sys.exit(f"no review {args.id}")
+        refuse_handed(row, "its Anki log is the record")
         refuse_superseded(row, "its history stays as it was")
         why = reason(args.why, "--why")
         if any(h["date"] == today.isoformat() and h.get("ungraded") and not h.get("voided") for h in row["history"]):
@@ -690,6 +728,7 @@ def cmd_review(st: State, args, today: dt.date) -> None:
         row = next((r for r in rows if r["id"] == args.id), None)
         if not row:
             sys.exit(f"no review {args.id}")
+        refuse_handed(row, "bring it back first")
         if row["status"] == "superseded":
             sys.exit(f"{row['id']} is already superseded ({row['superseded']['date']})")
         row["superseded"] = {"date": today.isoformat(), "why": reason(args.why, "--why"), "status": row["status"],
@@ -702,6 +741,7 @@ def cmd_review(st: State, args, today: dt.date) -> None:
         row = next((r for r in rows if r["id"] == args.id), None)
         if not row:
             sys.exit(f"no review {args.id}")
+        refuse_handed(row, "Anki sets its date")
         refuse_superseded(row, "its history stays as it was")
         floor = last_check(row) + dt.timedelta(days=MIN_GAP_DAYS)
         to = parse_day(args.to, today) if args.to else max(floor, today + dt.timedelta(days=1))
@@ -716,9 +756,15 @@ def cmd_review(st: State, args, today: dt.date) -> None:
         row = next((r for r in rows if r["id"] == args.id), None)
         if not row:
             sys.exit(f"no review {args.id}")
+        refuse_handed(row, "its card is edited in Anki")
         refuse_superseded(row, "its history stays as it was")
-        if not (args.prompt or args.criterion or args.target is not None):
-            sys.exit("review edit needs --prompt, --criterion and/or --target")
+        if not (args.prompt or args.criterion or args.target is not None or args.answer or args.front or args.extra
+                or args.tutor_only):
+            sys.exit("review edit needs --prompt, --criterion, --target, --answer, --front, --extra and/or --tutor-only")
+        if (args.answer or args.front or args.extra) and row.get("kind") != "vocab":
+            sys.exit("a card (--answer, --front, --extra) is for vocab items only")
+        if (args.front or args.extra) and not (args.answer or row.get("card")):
+            sys.exit("--front and --extra belong to a card: give its --answer too")
         target = clean_target(args.target) if args.target is not None else None
         if target is not None and row.get("kind") == "vocab":
             if len(targets_of({"target": target})) > 1:
@@ -736,10 +782,24 @@ def cmd_review(st: State, args, today: dt.date) -> None:
         row["criterion"] = args.criterion or row["criterion"]
         if target is not None:
             row["target"] = target
+        if args.answer or args.front or args.extra:
+            old_card = row.get("card")
+            c = dict(old_card or {"front": "", "back": "", "extra": ""})
+            c.update({k: v.strip() for k, v in (("back", args.answer), ("front", args.front), ("extra", args.extra)) if v})
+            c["front"] = c.get("front") or row["prompt"]
+            if old_card and old_card != c:
+                row.setdefault("edits", []).append({"date": today.isoformat(), "card": old_card})
+            row["card"] = c
+        if args.tutor_only:
+            row["tutor_only"] = reason(args.tutor_only, "--tutor-only")
         write_jsonl(st.reviews_path, rows)
-        print(f"{row['id']} edited (due {row['due']}): {row['prompt']}{target_tag(row)}")
+        print(f"{row['id']} edited (due {row['due']}): {row['prompt']}{target_tag(row)}"
+              + (f"  [card: {card_of(row)['front']} -> {card_of(row)['back']}]" if row.get("card") else ""))
         for msg in vocab_prompt_problems(row):
             print(f"  note: prep-check will fail this: {msg}")
+        if row.get("card") and anki_topic(st, row["topic"]) and not row.get("tutor_only"):
+            for msg in card_problems(row):
+                print(f"  note: not handed to Anki until fixed: {msg}")
     elif args.action == "list":
         day = parse_day(args.date, today)
         live = [r for r in rows if r["status"] == "active" and r.get("due") and (not args.topic or r["topic"] == args.topic)]
@@ -1390,15 +1450,23 @@ def find_key(st: State, slug: str, day: dt.date) -> Path | None:
     return found[-1] if found else None
 
 
-def find_page(st: State, slug: str, meta: dict, given: str | None = None) -> Path | None:
-    """--page, else meta.json "page" (relative to the topic folder), else the newest .html in the topic folder. A
-    page of parts finished earlier (`<page stem>-parts-<n>.html`, f160) is never the session's page."""
+def find_page(st: State, slug: str, meta: dict, given: str | None = None,
+              session: dict | None = None) -> Path | None:
+    """--page, else session "page" (relative to the topic folder, or a bare filename under page/), else meta.json
+    "page", else the newest .html in the topic folder. A page of parts finished earlier (`<page stem>-parts-<n>.html`,
+    f160) and files under prep/ or held/ are never picked by the fallback."""
     if given:
         return Path(given)
     d = st.topics_dir / slug
-    if meta.get("page"):
-        return d / meta["page"]
-    skip = {"sources", "lab", "later", "sessions", "recordings"}
+    for spec in (session.get("page") if session else None, meta.get("page")):
+        if spec:
+            p = Path(spec)
+            if p.is_absolute():
+                return p
+            if len(p.parts) == 1 and not (d / p).exists():
+                return d / "page" / p
+            return d / p
+    skip = {"sources", "lab", "later", "sessions", "recordings", "prep", "held"}
     found = [p for p in d.rglob("*.html") if not skip & set(p.relative_to(d).parts[:-1]) and "pre-" not in p.name
              and "-parts-" not in p.name]
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
@@ -1438,33 +1506,56 @@ _SLOT_WORDING = re.compile(r"(?i)\b(?:tonight'?s?|this (?:evening|morning|aftern
 # with reading, hints and rewrites, so the core must fit the key's "(NN min)".
 _ITEM_ROW = re.compile(r"^\|\s*\d{4}-\d{2}-\d{2}\w*-b\d+-\d+\b[^|]*\|")
 MIN_PER_ITEM = 5
+MIN_PER_CHECKIN = 1.5
+MIN_PER_REVIEW_BOX = 2.0
 # 2026-11-10: a stateful-nets key with no item table passed this rule vacuously with 14-15 answer boxes for 45
 # minutes (Fable and Astra both found the plan overloaded). A key without item rows is measured on its page:
-# every answer box (<textarea data-q>, Ask boxes excluded) outside a held <details> is a core item.
+# every answer box (<textarea data-q>, Ask boxes excluded) outside a held <details> is counted by activity weight
+# (1.5 min quick check-in, 2 min cold review, 5 min full exercise/exit; f169).
 _HELD_SUMMARY = re.compile(r"(?i)\bif\s+time\b|\bEXTRA\b|\(held\)")
 
 
-def core_boxes(html: str) -> int:
-    """Answer boxes on a study page that count as core load: <textarea data-q> that is not an Ask box and is not
-    inside a <details> whose <summary> says "If time", "EXTRA" or "(held)"."""
+def core_box_budget(html: str) -> tuple[int, float, dict[str, int]]:
+    """(count, estimated_minutes, {'exercise': n, 'checkin': n, 'review': n}) for core answer boxes on a study page."""
     from html.parser import HTMLParser
 
-    class Boxes(HTMLParser):
+    class BudgetBoxes(HTMLParser):
         def __init__(self) -> None:
             super().__init__(convert_charrefs=True)
-            self.details: list[dict] = []  # open <details>: {"summary": text so far, "held": bool}
+            self.details: list[dict] = []
+            self.divs: list[dict] = []
             self.in_summary = False
-            self.count = 0
+            self.in_kind_span = False
+            self.counts = {"exercise": 0, "checkin": 0, "review": 0}
 
         def handle_starttag(self, tag, attrs):
+            ad = dict(attrs)
             if tag == "details":
                 self.details.append({"summary": "", "held": False})
             elif tag == "summary" and self.details:
                 self.in_summary = True
+            elif tag == "div":
+                cls = (ad.get("class") or "").split()
+                self.divs.append({"box_q": "box" in cls and "q" in cls, "data_kind": (ad.get("data-kind") or "").lower(),
+                                  "kind_text": ""})
+            elif tag == "span" and "kind" in (ad.get("class") or "").split():
+                self.in_kind_span = True
             elif tag == "textarea":
-                q = dict(attrs).get("data-q")
-                if q and not q.strip().lower().startswith("ask") and not any(d["held"] for d in self.details):
-                    self.count += 1
+                q = (ad.get("data-q") or "").strip()
+                if not q or q.lower().startswith("ask") or any(d["held"] for d in self.details):
+                    return
+                tkind = (ad.get("data-kind") or "").strip().lower()
+                outer = next((dv for dv in reversed(self.divs) if dv["box_q"]), None)
+                okind = outer["data_kind"] if outer else ""
+                ktext = outer["kind_text"] if outer else ""
+                if re.match(r"(?i)(review\b|r\d{3,}\b)", q):
+                    self.counts["review"] += 1
+                elif (tkind == "checkin" or okind == "checkin"
+                      or re.search(r"(?i)\b(?:quick\s*check|check-in)\b", ktext)
+                      or re.search(r"(?i)\bcheck(?:-?in)?\b", q)):
+                    self.counts["checkin"] += 1
+                else:
+                    self.counts["exercise"] += 1
 
         def handle_endtag(self, tag):
             if tag == "summary" and self.in_summary:
@@ -1473,15 +1564,32 @@ def core_boxes(html: str) -> int:
             elif tag == "details" and self.details:
                 self.details.pop()
                 self.in_summary = False
+            elif tag == "div" and self.divs:
+                self.divs.pop()
+            elif tag == "span" and self.in_kind_span:
+                self.in_kind_span = False
 
         def handle_data(self, data):
             if self.in_summary and self.details:
                 self.details[-1]["summary"] += data
+            if self.in_kind_span:
+                outer = next((dv for dv in reversed(self.divs) if dv["box_q"]), None)
+                if outer is not None:
+                    outer["kind_text"] += data
 
-    p = Boxes()
+    p = BudgetBoxes()
     p.feed(html)
     p.close()
-    return p.count
+    c = p.counts
+    total = c["exercise"] + c["checkin"] + c["review"]
+    mins = c["exercise"] * MIN_PER_ITEM + c["checkin"] * MIN_PER_CHECKIN + c["review"] * MIN_PER_REVIEW_BOX
+    return total, mins, c
+
+
+def core_boxes(html: str) -> int:
+    """Answer boxes on a study page that count as core load: <textarea data-q> that is not an Ask box and is not
+    inside a <details> whose <summary> says "If time", "EXTRA" or "(held)"."""
+    return core_box_budget(html)[0]
 
 
 def unknowns_findings(st: State, slug: str) -> list[tuple[str, str]]:
@@ -1853,6 +1961,9 @@ def review_findings(st: State, slug: str, run: dt.date, day: dt.date, lines: lis
         r = rows.get(rid)
         if r is None or r["topic"] != slug:
             out.append(("FAIL", f"{rid} is in the Reviews line but is not a {slug} review item"))
+        elif handed(r):
+            out.append(("FAIL", f"{rid} is in the Reviews line but is scheduled in Anki (since {r['anki'].get('handed')}): "
+                                "word checks run there, not on the page; take it out"))
         elif r["status"] != "active" or not r.get("due"):
             out.append(("FAIL", f"{rid} is in the Reviews line but is {r['status']}: it is not in the queue"))
         elif rid not in due_ids:
@@ -1892,6 +2003,7 @@ def review_findings(st: State, slug: str, run: dt.date, day: dt.date, lines: lis
             out.append(('FAIL', f'box {rid}: unknown box or belongs to a different topic'))
             continue
         why_ = (f"is due but not in the Reviews line" if rid in due_ids else
+                "is scheduled in Anki, not by the tutor" if handed(r) else
                 f"is not due on {run} ({'due ' + r['due'] if r.get('due') else r['status']})")
         out.append(("FAIL", f"{rid} has an answer box but {why_}: select it, or take the box off (an unselected "
                             "answer would be graded without a decision)"))
@@ -1916,7 +2028,7 @@ def prep_findings(st: State, slug: str, day: dt.date, page: str | None = None,
     (`run_day`, default the key's date), none too soon, ids reconciled."""
     meta = st.topic(slug)
     run = run_day or day
-    out: list[tuple[str, str]] = unknowns_findings(st, slug) + vocab_findings(st, slug)
+    out: list[tuple[str, str]] = unknowns_findings(st, slug) + vocab_findings(st, slug) + anki_findings(st, slug, run)
     ns = next((s for s in booked(st, meta) if s["date"] == day.isoformat()), None)
     if ns and ns.get("mode") == "source":
         out.append(("FAIL", "this session was booked as a reading brief with no page (--mode source), retired "
@@ -1943,7 +2055,7 @@ def prep_findings(st: State, slug: str, day: dt.date, page: str | None = None,
         if log.exists() and log.stat().st_mtime > key.stat().st_mtime + 60:
             out.append(("FAIL", f"log.md changed after the key was written: reconcile the key and page with it, "
                                 "drop answered items, then save the key (f049)"))
-    page_path = find_page(st, slug, meta, page)
+    page_path = find_page(st, slug, meta, page, ns)
     page_text = ""
     if page_path is None or not page_path.exists():
         out.append(("FAIL", f"no study page for {slug}" + (f" at {page_path}" if page_path else "")
@@ -1970,11 +2082,13 @@ def prep_findings(st: State, slug: str, day: dt.date, page: str | None = None,
                 out.append(("WARN", f"design: the key predates the design step ({ts_.DESIGN_FROM}); a key written now "
                                     f"would fail on {len(found)} point(s), the first: {found[0]}"))
         if mins and not any(_ITEM_ROW.match(ln) for ln in text.splitlines()):
-            boxes = core_boxes(page_text)  # no item table in the key: the page's own boxes are the load
-            if boxes * MIN_PER_ITEM > int(mins.group(1)):
-                out.append(("FAIL", f"{boxes} answer boxes on the page for a {mins.group(1)}-min session (budget "
-                                    f"{MIN_PER_ITEM} min each; the key has no item table, so the page was counted): "
-                                    "move the rest into an 'If time' <details> or drop them (f069)"))
+            boxes, est_min, kinds = core_box_budget(page_text)  # no item table in the key: activity-weighted page load
+            if est_min > int(mins.group(1)) + 1e-9:
+                out.append(("FAIL", f"{boxes} answer boxes on the page for a {mins.group(1)}-min session "
+                                    f"(estimated {est_min:g} min: {kinds['exercise']} exercise x {MIN_PER_ITEM}m, "
+                                    f"{kinds['checkin']} check-in x {MIN_PER_CHECKIN:g}m, "
+                                    f"{kinds['review']} review x {MIN_PER_REVIEW_BOX:g}m; the key has no item table, "
+                                    "so the page was counted): move the rest into an 'If time' <details> or drop them (f069)"))
     lines = [re.sub(r"~~.*?~~", "", ln) for ln in text.splitlines()]
     found, selected, named = review_findings(st, slug, run, day, lines, page_text)
     out += found
@@ -1988,7 +2102,8 @@ def prep_findings(st: State, slug: str, day: dt.date, page: str | None = None,
         for rid in sorted((ids_in(ln) & others.keys()) - seen):
             seen.add(rid)
             if not _SETTLED.search(ln) and not _REVIEWS_KEY.match(ln):
-                out.append(("WARN", f"key line {n} names {rid}, not due on {run} (due {others[rid].get('due') or others[rid]['status']}): "
+                out.append(("WARN", f"key line {n} names {rid}, not due on {run} ("
+                                    + ("scheduled in Anki" if handed(others[rid]) else f"due {others[rid].get('due') or others[rid]['status']}") + "): "
                                     "reconcile the key with log.md (f049)"))
     if slug in FORMAT_TOPICS and key is not None:
         out += format_findings(st, slug, day, key, "\n".join(lines), selected)
@@ -2777,6 +2892,10 @@ def test_student_findings(st: State, slug: str, day: dt.date, page_path: Path) -
     ts = test_student_module()
     content = ts.static_content(str(page_path))
     if not content["explain"] and not content["questions"]:
+        if content.get("practice"):
+            return [("INFO", f"all {content['practice']} static box(es) on the page are live practical "
+                             "recollection/roleplay/retake/log boxes (data-kind): no blind-solver round or key "
+                             "comparison is owed")]
         return [("WARN", "the page file holds no explanation block and no question box (its items are rendered from "
                          "the page database): the independent reader cannot read them, so nothing cold-reads this "
                          "session's items before the owner does (recurring-feedback.md, rule test-student, Gap)")]
@@ -2824,12 +2943,13 @@ def test_student_findings(st: State, slug: str, day: dt.date, page_path: Path) -
                                 f"on the page as it stands: {'; '.join(rr[1][:10])}. python {script} {page_path} --out "
                                 f"{report} " + " ".join(f'--stem "{q}"' for q in rr[1][:10])))
     # An expert model answers a vague or trivial question without noticing. Whether this reader notices is measured
-    # on the must-flag fixtures (material the owner rejected), with its prompt as it stands.
-    cal_ok, cal_line = ts.calibration_status(last.get("model") or "astra")
-    if not cal_ok:
-        out.append(("FAIL", f"{cal_line}: {report.name} does not make the page 'prepared for owner use'"))
-    elif "expect false blocks" in cal_line:
-        out.append(("WARN", cal_line))
+    # on the held-out fixtures (planted defects + clean look-alike controls per failure type), with its prompt as
+    # it stands (lea-12). Unmeasured/stale held-out fails; empirically failed types warn loudly as advisory.
+    cal = ts.calibration_report(last.get("model") or "astra")
+    if not cal["ok"]:
+        out.append(("FAIL", f"{cal['line']}: {report.name} does not make the page 'prepared for owner use'"))
+    elif cal["advisory"]:
+        out.append(("WARN", cal["line"]))
     typed = bool(last.get("typed"))   # f158: findings typed DEMONSTRATED / OPINION; only a replayable one blocks
     if typed and last.get("questions_missing"):
         out.append(("FAIL", f"the reader did not answer {'; '.join(last['questions_missing'])} in {report.name} (the "
@@ -2851,6 +2971,30 @@ def test_student_findings(st: State, slug: str, day: dt.date, page_path: Path) -
     elif last["overruled"]:
         out.append(("WARN", f"test student: {last['overruled']} blocking objection(s) overruled in {report.name}: tell "
                             "the owner each one in a line when presenting the page"))
+    # Human-learning explanation quality (2026-12-19): concrete opening stake in the learner's domain, and no
+    # unaddressed teaching/overcompression gaps in explanation blocks.
+    if content["explain"]:
+        if last.get("stake") is not None:
+            has_stake, stake_why = last["stake"]
+            if not has_stake and not last.get("stake_overruled"):
+                out.append(("FAIL", f"test student: opening motivation states no concrete problem or decision in the "
+                                    f"learner's world ({stake_why}; {report.name}). Open the page on a real failure "
+                                    "mode or decision at stake (a page change needs a new round), or write "
+                                    "'STAKE-OVERRULED: <where the page states it>'"))
+            elif not has_stake and last.get("stake_overruled"):
+                out.append(("WARN", f"test student: STAKE: none overruled in {report.name}: tell the owner in a line"))
+        if last.get("teaching_gaps") is not None:
+            addr = set(last.get("gap_addressed") or [])
+            unaddressed = [(lab, g) for lab, g in last["teaching_gaps"] if ts._key(lab) not in addr]
+            if unaddressed:
+                out.append(("FAIL", f"test student: {len(unaddressed)} explanation block(s) have an unaddressed "
+                                    f"teaching gap / overcompression ({'; '.join(f'{lab}: {g[:80]}' for lab, g in unaddressed[:4])}; "
+                                    f"{report.name}). Supply the missing causal bridge, failure-before-repair "
+                                    "motivation or defining formula in connected prose (a page change needs a new "
+                                    "round), or write 'GAP-ADDRESSED <block>: <why it is already home ground>'"))
+            elif last["teaching_gaps"]:
+                out.append(("WARN", f"test student: {len(last['teaching_gaps'])} teaching gap(s) marked GAP-ADDRESSED "
+                                    f"in {report.name}: tell the owner in a line"))
     # f155 (owner, 2026-12-10: "part 4 looks completely random and out of nowhere - not clear what point you're
     # trying to make"): every part opens by saying what it settles, and holds nothing that does not serve that.
     if content["explain"] and not typed:   # a typed round asks for the weakest whole part instead (an opinion)
@@ -3048,6 +3192,22 @@ def ready_findings(st: State, slug: str, day: dt.date, page: str | None = None,
     return out, page_path
 
 
+def is_gate_side_fail(msg: str) -> bool:
+    """True only for external runner/browser unavailability or unrun held-out calibration; never for a page, key,
+    review, hint, source or recorded reader defect."""
+    if msg.startswith("reader uncalibrated:"):
+        return True
+    if msg.startswith("no test-student report "):
+        return True
+    if msg.startswith("render_check.py:") and (
+        "browser could not run" in msg or "no Chrome/Edge found" in msg or "timed out" in msg
+    ):
+        return True
+    if msg.startswith("check_page.py:") and "node not on PATH" in msg and msg.count("FAIL") == msg.count("node not on PATH") + 1:
+        return True
+    return False
+
+
 def old_gate(prep: dict) -> bool:
     """True for a session marked ready under an earlier gate version (or by an override made under one)."""
     return prep.get("status") == "ready" and prep.get("gate_version") != GATE_VERSION
@@ -3063,8 +3223,17 @@ def print_findings(title: str, out: list[tuple[str, str]]) -> int:
 
 
 def cmd_check(st: State, args, today: dt.date) -> None:
-    day = parse_day(args.date, today)
-    run = parse_day(args.run_date, today) if args.run_date else None
+    if args.date is None:
+        rows = booked(st, st.topic(args.slug))
+        if rows and not any(ns["date"] == today.isoformat() for ns in rows):
+            day = dt.date.fromisoformat(rows[0]["date"])
+            run = parse_day(args.run_date, today) if args.run_date else (today if day <= today else None)
+        else:
+            day = today
+            run = parse_day(args.run_date, today) if args.run_date else None
+    else:
+        day = parse_day(args.date, today)
+        run = parse_day(args.run_date, today) if args.run_date else None
     at_ = f" (run {run})" if run and run != day else ""
     if args.cmd == "prep-check":
         out, key, page = prep_findings(st, args.slug, day, args.page, run)
@@ -3235,67 +3404,32 @@ def cmd_cal(st: State, args) -> None:
 # are in front of the tutor, not buried in SKILL.md. Scope: "all", a topic type, or "slug:<slug>". Ids are in
 # feedback.jsonl; the ledger is references/recurring-feedback.md.
 SESSION_CHECKLIST = [
-    ("all", "Page sessions, before the first question: ready-check passed, page republished (auto-replies armed), "
-            "`prep-check <slug> <booked date> --run-date today` clean (the selected reviews against today's queue); "
-            "every answer, selected reviews too, goes in a page box; unselected items keep their dates (f047, f056)"),
-    ("all", "No session starts on material that has not passed the current gate: say so and offer what is prepared "
-            "instead. A page that fails in front of the owner twice ends the session on that page. A delivery "
-            "failure: the pretested alternative page, else pause that exercise or offer another prepared one; a "
-            "missed feedback or recording is no evidence against the owner"),
-    ("concept", "A module built from the source, on a page (f103): notes, rendered formulas, labelled figures, "
-                "answer boxes; the source supplies content and is linked per section; no brief-and-questions in "
-                "chat. The lab result only after the prediction. After a correction in a slot: switch to a "
-                "prepared self-contained item and ask nothing about the lane until the close (f104)"),
-    ("all", "A question that draws an interpretation complaint gets ONE fix, after asking whether it is worth asking "
-            "at all; a second complaint withdraws it: state its content in two lines and move on (f089, f091, f092). "
-            "Easy questions are fine; a simple point that takes long to decode is not"),
-    ("all", "Page shows only open work: delete db items of any session already exported to sessions/*-drill-page.json; at close export AND delete (f067)"),
-    ("all", "Open with where-we-stopped from log.md; a bare file:/// URI (+ PDF pages) whenever a step sends the owner to a source (f004, f026, f039)"),
-    ("all", "On every owner message: read the page threads first, record graded items, name the next box (f053)"),
-    ("all", "Submit fork: thread reply + card update (if_version) + review grade; on each artifact-auto-react notice read all threads + items, fill gaps, no second reply; stay idle in drills (f061)"),
-    ("all", "Grades: the first unaided attempt only, once per item and day (a resubmit is not a first attempt; "
-            "learn.py refuses a second grade); a hint asked before attempting is help (again); answer shown on the "
-            "page, target avoided, broken prompt, failed delivery or unknown help: `review ungraded ID --why`, the "
-            "date stays; a wrong grade: `review result ID <grade> --correct \"why\"`"),
-    ("all", "Close: one line per consequential decision in log.md, linked to the answer (who supplied the decisive "
-            "step, what stays open); no recap, no process review; friction is logged silently"),
-    ("all", "Example or why-it-matters first, in chat too; every step kept, no factoid lists (f041, f042, f057, f058)"),
-    ("all", "Explanations: figures, displayed formulas and worked examples prepared in advance where the mechanism "
-            "needs them; notes, not essays; a figure that answers a question stays held until the answer is in "
-            "(f074, f075). Judged by the independent reader, not by counts"),
-    ("all", "A verdict or done-note written in session is new page content that nothing blind-checks before the "
-            "owner reads it: state what the key holds, recompute every number, and audit any general claim beyond "
-            "the key first (check_explanations.py --audit FILE)"),
-    ("all", "Verdict on the core idea: a correct answer is 'right'; sharpen only with a non-obvious, goal-relevant point; no wording grading (f001, f014, f015)"),
-    ("all", "Judge against what the owner had been told; check technical claims before stating them, label estimates (f011, f013, f016, f018)"),
-    ("all", "Owner sets the pace; spare time or 'do it now' = run the next prepared session with its key and page (f012, f035, f036); "
-            "never ask the owner for a date or slot, prep is material ready whenever they start (f070)"),
-    ("all", "No time-of-day framing in chat: 'the next Dutch session', never 'tonight's' or 'this evening' (f068; keys: prep-check)"),
-    ("all", "Slot time is for learning: chat carries only the question, the verdict and the explanation asked for; "
-            "lane work is silent, one summary at the close (f025, f056, f090)"),
-    ("all", "Owner feedback: feedback add --rule <slug>; a REPEAT gets a check, not prose (f005, f050, f059). "
-            "A change leaves the row awaiting the owner; only their words accept it (feedback accept --quote); "
-            "unspoken it is held after 2 sessions on a topic of the same type without a repeat. An owner row names the gate it got past (--escaped)"),
-    ("all", "Feedback drain (f102): prep works `feedback triage` (overdue = open > 3 d); at the close ask once about "
-            "one specific change, only when this session used it and its effect is uncertain; silence is not "
-            "acceptance"),
-    ("all", "A lane fix goes into the shared skill for every topic type and is checked against two topics of "
-            "different type; never a patch for the page that exposed it"),
-    ("all", "Prediction boxes get an acknowledgement only; their verdicts come after the measured result is posted, never before (f072)"),
-    ("slug:dutch", "Reviews: at most 9 min of an ordinary 30-min session (ledger Review-minutes; `review list --due "
-                   "--budget`): due words first, missed ones first on a tie, space kept for the oldest pattern; the "
-                   "rest keep their dates; every word the owner didn't know -> unknowns.md row + its own vocab item, "
-                   "one word per item (f100)"),
-    ("slug:dutch", "Correction: hint -> owner fixes -> corrected sentence (changes bold) + why + quick check; A2 task prompts, no whole-prompt translation (f019-f021, f029, f031)"),
-    ("slug:dutch", "Coverage ledger (coverage.md): the main activity is drawn by lot (`learn.py coverage dutch --pick`), "
-                   "never chosen by the tutor from the last remark or the last error; words, text and task come from "
-                   "the current theme; the key carries Picked:, Coverage:, Theme: and Mix: (grammar and words each at "
-                   "most 35% of the core minutes, grammar never leads two sessions running). Close: `learn.py "
-                   "coverage dutch --done <ids> --date <day>` (f128-f132, f139)"),
-    ("all", "An owner remark about how the course is built is a question to answer, not a decision: say what the "
-            "lane does now, hear the point, change it only when the owner says to (f140)"),
-    ("slug:communication", "No per-turn tags; owner writes the redos; no LLM-polished lines; debrief after 3-5 exchanges (f044, f046)"),
-    ("paper", "Glossary before reading; review items only from material actually worked through (f007, f027)"),
+    ("all", "Start only on gated material (`ready-check` + `prep-check <slug> <booked date> --run-date today`); open "
+            "with 2-4 lines from log.md on where we stopped, and give bare file:/// URIs (+ PDF pages) for sources"),
+    ("all", "Live session time is for learning: keep chat to the question, verdict, or requested explanation; log "
+            "lane friction silently, never use time-of-day framing ('this session', not 'tonight's'), and withdraw a "
+            "question after a second decoding complaint (state its point in two lines and move on)"),
+    ("all", "Start with the problem. Motivate each step, including in chat. For every assigned passage say what "
+            "it contains and why it matters (f175). Keep causal links and show the failure before the repair. Audit any general "
+            "claim written live beyond the key (`check_explanations.py --audit FILE`)"),
+    ("all", "Grading: first unaided attempt only (`review ungraded ID --why [--exposed]` when spoiled or skipped; a "
+            "hint before attempting counts as help); grade on the core idea, never wording; acknowledge predictions "
+            "first and post verdicts only after measured results"),
+    ("all", "Close: one line per consequential decision in log.md linked to the answer (who supplied the decisive "
+            "step, what stays open); no recap or rating scales; export and clear closed drill db items"),
+    ("all", "Feedback & lane fixes: record owner corrections (`feedback add --rule <slug> --escaped <gate>`); fix in "
+            "the shared skill across topic types (rows stay awaiting-owner until the owner's words accept, or become "
+            "held after 2 same-type sessions without a repeat)"),
+    ("concept", "Concept page module (f103, f104): notes, rendered formulas, computed figures, and answer boxes on a "
+                "page linked to the source per section; after an in-session correction, switch to a prepared "
+                "self-contained item and defer lane discussion until close"),
+    ("paper", "Glossary before reading; choose scope upfront (whole-argument arc, mechanism, or evidence audit), and "
+              "make review items only from material actually worked through (f007, f027, f170)"),
+    ("slug:dutch", "Dutch: reviews <= 9 min of a 30-min session (`review list --due --budget`); draw main activity by "
+                   "lot (`coverage dutch --pick`), add every unknown word to unknowns.md + vocab queue, and correct "
+                   "via hint -> owner fix -> bolded correction + why + quick check (A2 prompts, no full translation)"),
+    ("slug:communication", "Communication: no per-turn tags, no LLM-polished lines; owner writes redos; debrief after "
+                           "3-5 exchanges (f044, f046)"),
 ]
 
 
@@ -3359,6 +3493,8 @@ def cmd_status(st: State, args, now: dt.datetime) -> None:
                   + f"  (full gate: learn.py ready-check {slug} --date {ns['date']})")
         for line in coverage_lines(st, slug, today):
             print(line)
+        for line in anki_lines(st, slug, today):
+            print(line)
         if mine:
             words = sum(1 for r in mine if r.get("kind") == "vocab")
             print(f"  queue: {len(mine)} due (oldest since {min(r['due'] for r in mine)}; {words} words, "
@@ -3416,6 +3552,889 @@ def cmd_status(st: State, args, now: dt.datetime) -> None:
                 print(f"- [{slug}] {text}")
 
 
+# ---------- Anki (opt-in per topic) ----------
+
+# Owner, 2026-12-19: quick, deterministic word recall belongs in Anki, not on tutor pages: mental recall, reveal,
+# self-grade. A topic opts in through $LEARN_HOME/anki.json (local: the collection path and the deck are the owner's,
+# never in this skill). Its `vocab` items carry a learner-facing card (`card`: front, back, extra; the tutor's
+# `criterion` never leaves reviews.jsonl) and are handed to Anki by `anki push`: the note is added through Anki's own
+# Python API (scripts/anki_bridge.py), the collection is reopened and the note verified, and only then is the item
+# marked `status: anki` and dropped from the tutor queue. Until that confirmation it stays an ordinary active item. A
+# retry finds an added note by its guid (learn-<topic>-<id>) and adopts it, so a crash between Anki's write and ours
+# never adds a card twice. Patterns, sentence production and context tasks stay with the tutor. Anki's review log
+# comes back with `anki pull` (from a copy of the collection) and the hard words are shown at prep, to be met again
+# in a fresh context, never as a review box.
+ANKI_CONFIG = "anki.json"
+ANKI_NOTE_TYPE = "learn-recall"
+ANKI_BRIDGE = SKILL_DIR / "scripts" / "anki_bridge.py"
+ANKI_DEFAULT_PYTHON = Path(os.environ.get("LOCALAPPDATA") or "~").expanduser() / "AnkiProgramFiles/.venv/Scripts/python.exe"
+ANKI_HISTORY = "anki-history.json"
+ANKI_SEED = "anki-seed.json"
+ANKI_STALE_DAYS = 7         # prep warns when the pulled review log is older than this
+ANKI_HARD_DAYS = 30         # window for "Again" presses
+ANKI_HARD_TOP = 8           # hard words shown at prep
+ANKI_TIMEOUT = 180          # seconds for one bridge call
+CARD_MAX = 160              # characters per card side: a card is a cue and an answer, not a lesson
+# Tutor-side words that must not reach a learner-facing card (the criterion's "ask once for the practised word",
+# review ids, card and session references, error codes).
+_CARD_LEAK = re.compile(r"(?i)\b(?:tutor|criterion|grade[ds]?|ask\s+once|say\s+so|unaided|hints?|review\s+item|"
+                        r"card\s+\d+|s:\d{4}|pass(?:es|ed)?)\b|\br\d{3}\b|\bE\d{2}\b")
+ANKI_HOOKS: dict = {}       # selftest replaces "call" and "running"
+
+
+def anki_config(st: State) -> dict:
+    return read_json(st.home / ANKI_CONFIG, {})
+
+
+def anki_topic(st: State, slug: str) -> dict | None:
+    """The topic's Anki settings, or None when the topic has not opted in."""
+    cfg = anki_config(st)
+    t = (cfg.get("topics") or {}).get(slug)
+    if not t:
+        return None
+    return {"slug": slug, "python": t.get("python") or cfg.get("python") or str(ANKI_DEFAULT_PYTHON),
+            "collection": t.get("collection") or cfg.get("collection"), "deck": t.get("deck"),
+            "note_type": cfg.get("note_type") or ANKI_NOTE_TYPE,
+            "backup_dir": cfg.get("backup_dir") or str(st.home / ".anki-backups"),
+            "tag": f"learn::{slug}", "since": t.get("since")}
+
+
+def anki_key(slug: str, rid: str) -> str:
+    return f"{slug}-{rid}"
+
+
+def anki_guid(slug: str, rid: str) -> str:
+    return f"learn-{slug}-{rid}"
+
+
+def handed(r: dict) -> bool:
+    return r.get("status") == "anki"
+
+
+def refuse_handed(row: dict, what: str) -> None:
+    if handed(row):
+        a = row.get("anki") or {}
+        sys.exit(f"{row['id']} is scheduled in Anki since {a.get('handed')} (deck {a.get('deck')}): {what}; "
+                 f"`learn.py anki unlink {row['topic']} {row['id']} --why ...` brings it back to the tutor queue")
+
+
+def anki_pending(rows: list[dict], slug: str) -> list[dict]:
+    """Active word items of the topic with a card, not kept with the tutor: waiting for the handoff."""
+    return [r for r in rows if r.get("topic") == slug and r.get("status") == "active" and r.get("kind") == "vocab"
+            and r.get("card") and not r.get("tutor_only")]
+
+
+def card_of(row: dict) -> dict:
+    c = row.get("card") or {}
+    return {"front": (c.get("front") or row.get("prompt") or "").strip(), "back": (c.get("back") or "").strip(),
+            "extra": (c.get("extra") or "").strip()}
+
+
+def card_problems(row: dict) -> list[str]:
+    """Why this item's learner-facing card cannot go to Anki; [] when it can. The front forces its word (the f111
+    rules on the front), the back names the target, no side is long, and nothing tutor-only shows."""
+    rid, c = row["id"], card_of(row)
+    out = []
+    if not c["back"]:
+        out.append(f"{rid} card has no answer: learn.py review edit {rid} --answer \"<the word as the learner should "
+                   "say it, with its article>\"")
+    for m in vocab_prompt_problems({"id": rid, "kind": "vocab", "prompt": c["front"], "target": row.get("target")}):
+        out.append(m.replace(" prompt ", " card front ").replace("--prompt", "--front").replace(" (f111)", ""))
+    for word in targets_of(row):
+        bare = re.sub(r"(?i)^(?:de|het|een)\s+", "", word)
+        if c["back"] and not re.search(rf"(?<!\w){re.escape(bare)}(?!\w)", c["back"], re.I):
+            out.append(f"{rid} card answer '{c['back']}' does not contain its target '{word}'")
+    for side in ("front", "back", "extra"):
+        if len(c[side]) > CARD_MAX:
+            out.append(f"{rid} card {side} has {len(c[side])} characters (at most {CARD_MAX}): a cue and an answer, "
+                       "not a lesson")
+        m = _CARD_LEAK.search(c[side])
+        if m:
+            out.append(f"{rid} card {side} carries tutor-side text ('{m.group(0)}'): the card is learner-facing")
+    return out
+
+
+def anki_fields(slug: str, row: dict) -> dict:
+    c = card_of(row)
+    return {"Front": html_escape(c["front"]), "Back": html_escape(c["back"]), "Extra": html_escape(c["extra"]),
+            "LearnId": anki_key(slug, row["id"])}
+
+
+def html_escape(text: str) -> str:
+    import html
+    return html.escape(text, quote=False)
+
+
+def anki_processes(lines: list[str], root: Path | None) -> list[str]:
+    """Running Anki processes in `pid|name|path` lines: one named anki, or a Python of the Anki install `root`."""
+    hits = []
+    for ln in lines:
+        parts = ln.strip().split("|", 2)
+        if len(parts) < 2 or not parts[0].strip().isdigit():
+            continue
+        pid, name, path = int(parts[0]), parts[1].strip().lower(), (parts[2].strip() if len(parts) > 2 else "")
+        if pid in (os.getpid(), os.getppid()):
+            continue
+        in_root = bool(root and path and Path(path).resolve().is_relative_to(root))
+        if name in ("anki", "anki.exe") or (in_root and name.startswith(("python", "pythonw"))):
+            hits.append(f"{name} (pid {pid}) {path}".strip())
+    return hits
+
+
+def _anki_running(cfg: dict) -> list[str] | None:
+    """Anki processes now running, or None when the process list cannot be read (then nothing is opened)."""
+    py = Path(cfg["python"])
+    root = py.resolve().parents[2] if len(py.resolve().parents) > 2 else None
+    try:
+        if os.name == "nt":  # only these names: reading every process's path takes ~20 s
+            cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                   "Get-Process -Name anki,python,pythonw -ErrorAction SilentlyContinue | "
+                   "ForEach-Object { '{0}|{1}|{2}' -f $_.Id, $_.ProcessName, $_.Path }; 'END'; exit 0"]
+        else:
+            cmd = ["sh", "-c", "ps -Ao pid=,comm= && echo END"]
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lines = out.stdout.splitlines()
+    if out.returncode != 0 or "END" not in (ln.strip() for ln in lines):  # no sentinel: the list is not trusted
+        return None
+    if os.name != "nt":
+        lines = ["|".join(ln.split(None, 1)) for ln in lines if ln.strip() and ln.strip() != "END"]
+    return anki_processes(lines, root)
+
+
+def anki_guard(cfg: dict) -> None:
+    """Refuse unless the Anki app is known to be closed (a second process on an open collection is how cards get
+    lost; Anki also holds the file with an exclusive SQLite lock, which the bridge reports as a second guard)."""
+    running = ANKI_HOOKS.get("running", _anki_running)(cfg)
+    if running is None:
+        sys.exit("cannot read the process list, so Anki may be open: nothing was opened. Close Anki and run again")
+    if running:
+        sys.exit("Anki is open (" + "; ".join(running[:3]) + "): close it (sync first if you use AnkiWeb) and run "
+                 "again. Nothing was changed")
+
+
+def _anki_call(cfg: dict, req: dict) -> dict:
+    py = Path(cfg["python"])
+    if not py.is_file():
+        return {"ok": False, "error": f"no Anki Python at {py}: set \"python\" in {ANKI_CONFIG}"}
+    with tempfile.TemporaryDirectory(prefix="learn-anki-") as tmp:
+        path = Path(tmp) / "request.json"
+        path.write_text(json.dumps(req, ensure_ascii=False), encoding="utf-8")
+        try:
+            p = subprocess.run([str(py), "-I", str(ANKI_BRIDGE), str(path)], capture_output=True, text=True,
+                               timeout=ANKI_TIMEOUT, encoding="utf-8", errors="replace")
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": f"the Anki bridge did not answer in {ANKI_TIMEOUT} s"}
+    lines = [ln for ln in p.stdout.splitlines() if ln.strip()]
+    try:
+        return json.loads(lines[-1])
+    except (IndexError, json.JSONDecodeError):
+        return {"ok": False, "error": f"the Anki bridge failed (exit {p.returncode}): " + tail(p.stderr or p.stdout, 6)}
+
+
+def anki_call(cfg: dict, req: dict) -> dict:
+    return ANKI_HOOKS.get("call", _anki_call)(cfg, req)
+
+
+def anki_need(st: State, slug: str) -> dict:
+    cfg = anki_topic(st, slug)
+    if cfg is None:
+        sys.exit(f"{slug} has not opted in to Anki: learn.py anki enable {slug} --deck \"...\" --collection \"...\"")
+    if not cfg.get("collection") or not cfg.get("deck"):
+        sys.exit(f"{ANKI_CONFIG}: {slug} needs a collection and a deck")
+    return cfg
+
+
+def anki_collection(cfg: dict) -> Path:
+    src = Path(cfg["collection"])
+    if not src.is_file():
+        sys.exit(f"no Anki collection at {src} (anki.json): nothing was changed")
+    return src
+
+
+def anki_copy(cfg: dict, into: Path) -> Path:
+    """Copy the collection (with a leftover -wal) to `into`: dry runs and reads never open the real file."""
+    import shutil
+    src = anki_collection(cfg)
+    dst = into / "collection.anki2"
+    try:
+        shutil.copy2(src, dst)
+        wal = src.with_name(src.name + "-wal")
+        if wal.exists():
+            shutil.copy2(wal, dst.with_name(dst.name + "-wal"))
+    except OSError as e:
+        sys.exit(f"cannot copy the collection ({e}): Anki may be open. Nothing was changed")
+    return dst
+
+
+def anki_backup(st: State, cfg: dict | None, op: str, collection: bool = True) -> list[Path]:
+    """Copies of reviews.jsonl and the collection taken before a write; never pruned from here."""
+    import shutil
+    d = Path((cfg or {}).get("backup_dir") or st.home / ".anki-backups")
+    d.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    n = 0
+    while any(d.glob(f"{stamp}-{n:02d}-*")):  # two writes in one clock tick never share a name
+        n += 1
+    stamp = f"{stamp}-{n:02d}"
+    out = []
+    if st.reviews_path.exists():
+        out.append(d / f"{stamp}-before-{op}-reviews.jsonl")
+        shutil.copy2(st.reviews_path, out[-1])
+    if collection:
+        src = anki_collection(cfg)
+        out.append(d / f"{stamp}-before-{op}-{src.name}")
+        shutil.copy2(src, out[-1])
+        wal = src.with_name(src.name + "-wal")
+        if wal.exists():
+            shutil.copy2(wal, out[-1].with_name(out[-1].name + "-wal"))
+    return out
+
+
+def anki_push(st: State, slug: str, ids: list[str] | None = None, dry_run: bool = False, soft: bool = False,
+              today: dt.date | None = None) -> int:
+    """Hand the topic's waiting word items (or `ids`) to Anki. The caller holds reviews_lock. Returns how many were
+    handed over. With `soft` (after review add) a failure is reported and the item simply stays in the tutor queue."""
+    today = today or dt.date.today()
+
+    def stop(msg: str) -> int:
+        if soft:
+            print(f"  anki: not handed over yet ({msg}); it stays in the tutor queue: learn.py anki push {slug}")
+            return 0
+        sys.exit(msg)
+
+    cfg = anki_topic(st, slug)
+    if cfg is None or not cfg.get("collection") or not cfg.get("deck"):
+        return stop(f"{slug} has no Anki collection and deck in {ANKI_CONFIG}")
+    rows = read_jsonl(st.reviews_path)
+    by_id = {r["id"]: r for r in rows}
+    if ids:  # named items go even when kept with the tutor (that mark is cleared once the handoff is confirmed)
+        todo = []
+        for rid in ids:
+            r = by_id.get(rid)
+            if r is None or r.get("topic") != slug:
+                return stop(f"{rid} is not a {slug} review item")
+            if handed(r):
+                print(f"{rid}: already in Anki (note {r['anki'].get('note_id')})")
+            elif r.get("status") == "active" and r.get("kind") == "vocab" and r.get("card"):
+                todo.append(r)
+            else:
+                print(f"{rid}: not an active word item with a card (status {r['status']}, kind {r.get('kind')}): "
+                      "nothing to hand over")
+    else:
+        todo = anki_pending(rows, slug)
+    ready = []
+    for r in todo:
+        bad = card_problems(r)
+        if bad:
+            print(f"{r['id']}: kept in the tutor queue, its card cannot go yet: " + "; ".join(bad))
+        else:
+            ready.append(r)
+    if not ready:
+        print(f"anki push {slug}: nothing to hand over")
+        return 0
+    items = [{"key": anki_key(slug, r["id"]), "guid": anki_guid(slug, r["id"]), "fields": anki_fields(slug, r),
+              "tags": ["learn", cfg["tag"]]} for r in ready]
+    req = {"op": "push", "note_type": cfg["note_type"], "deck": cfg["deck"], "items": items}
+    try:
+        anki_guard(cfg)
+    except SystemExit as e:
+        return stop(str(e))
+    if not Path(cfg["collection"]).is_file():
+        return stop(f"no Anki collection at {cfg['collection']}")
+    if dry_run:
+        Path(cfg["backup_dir"]).mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="dry-run-", dir=cfg["backup_dir"]) as tmp:
+            res = anki_call(cfg, {**req, "collection": str(anki_copy(cfg, Path(tmp)))})
+        if not res.get("ok"):
+            return stop(f"dry run on a copy failed: {res.get('error')}")
+        acts = {}
+        for x in res["results"]:
+            acts.setdefault(x["action"], []).append(x["key"])
+        print(f"dry run on a copy of {cfg['collection']} (the collection itself was not opened): "
+              + "; ".join(f"{len(v)} {k}" for k, v in acts.items()) + f" in deck {cfg['deck']}")
+        for x in res["results"]:
+            r = next(r for r in ready if anki_key(slug, r["id"]) == x["key"])
+            c = card_of(r)
+            print(f"  {x['action']:8} {r['id']}  {c['front']}  ->  {c['back']}"
+                  + (f"  [{c['extra']}]" if c["extra"] else "") + ("" if x.get("verified") else f"  NOT VERIFIED: {x.get('error')}"))
+        return 0
+    try:
+        saved = anki_backup(st, cfg, "push")
+    except OSError as e:
+        return stop(f"cannot back up the collection before writing ({e}): Anki may be open. Nothing was changed")
+    res = anki_call(cfg, {**req, "collection": cfg["collection"]})
+    if not res.get("ok"):
+        return stop(f"Anki push failed: {res.get('error')}. Nothing was marked as handed over; the items stay in the "
+                    f"tutor queue. Run it again: a note that was added is found by its guid, never added twice "
+                    f"(backup: {saved[-1]})")
+    rows = read_jsonl(st.reviews_path)  # the same rows (the lock is held); re-read so nothing else is overwritten
+    by_id = {r["id"]: r for r in rows}
+    done, kept = 0, []
+    for x in res["results"]:
+        rid = x["key"][len(slug) + 1:]
+        r = by_id.get(rid)
+        if not x.get("verified") or r is None:
+            kept.append(f"{rid} ({x['action']}: {x.get('error') or 'not verified'})")
+            continue
+        r["anki"] = {"note_id": x["note_id"], "card_id": x.get("card_id"), "guid": anki_guid(slug, rid),
+                     "key": x["key"], "deck": x.get("deck") or cfg["deck"], "collection": cfg["collection"],
+                     "handed": today.isoformat(), "action": x["action"],
+                     "before": {"status": r["status"], "due": r.get("due")}}
+        if x.get("fields_differ"):
+            r["anki"]["fields_differ"] = x["fields_differ"]
+        r["anki_log"] = r.get("anki_log", []) + [{"date": today.isoformat(), "event": x["action"],
+                                                  "note_id": x["note_id"]}
+                                                 | ({"tutor_only_cleared": r.pop("tutor_only")} if r.get("tutor_only") else {})]
+        r.update(status="anki", due=None)
+        done += 1
+    write_jsonl(st.reviews_path, rows)
+    print(f"anki push {slug}: {done} handed over to deck {cfg['deck']} and verified in the collection; they leave "
+          f"the tutor queue" + (f". Kept in the tutor queue: {'; '.join(kept)}" if kept else "")
+          + f" (backup before the write: {saved[-1]})")
+    for x in res["results"]:
+        if x.get("fields_differ"):
+            print(f"  {x['key']}: adopted an existing note whose {', '.join(x['fields_differ'])} differ from the "
+                  "card here; Anki's text is kept")
+    return done
+
+
+def anki_same_collection(a, b) -> bool:
+    """Whether two paths name the same collection file (case, slashes and `.` parts aside)."""
+    if not a or not b:
+        return False
+
+    def norm(p) -> str:
+        return os.path.normcase(str(Path(p).expanduser().resolve(strict=False)))
+    return norm(a) == norm(b)
+
+
+def anki_item(slug: str, row: dict) -> dict:
+    """The identity a handed item's note carries in Anki: the note id recorded at the handoff, the item's guid and
+    its LearnId key (both fixed by the item id: anki_guid, anki_key)."""
+    return {"key": anki_key(slug, row["id"]), "guid": anki_guid(slug, row["id"]),
+            "note_id": (row.get("anki") or {}).get("note_id")}
+
+
+def anki_identity_problems(slug: str, cfg: dict, rows: list[dict]) -> list[str]:
+    """Why these handed items' notes may not be removed from cfg's collection; [] when every item names its note
+    exactly: a note id, the guid and LearnId this topic gives it, recorded at the handoff to this same collection.
+    A note id alone means nothing in another profile, or after a full sync from another collection."""
+    out = []
+    for r in rows:
+        a, rid = r.get("anki") or {}, r["id"]
+        nid = a.get("note_id")
+        if not (isinstance(nid, int) and not isinstance(nid, bool) and nid > 0):
+            out.append(f"{rid}: no note id recorded ({nid!r})")
+        if a.get("guid") != anki_guid(slug, rid):
+            out.append(f"{rid}: recorded guid {a.get('guid')!r}, not {anki_guid(slug, rid)!r}")
+        if a.get("key") != anki_key(slug, rid):
+            out.append(f"{rid}: recorded LearnId {a.get('key')!r}, not {anki_key(slug, rid)!r}")
+        if not anki_same_collection(a.get("collection"), cfg["collection"]):
+            out.append(f"{rid}: handed to the collection {a.get('collection')!r}, but {ANKI_CONFIG} now names "
+                       f"{cfg['collection']!r} (another profile?)")
+    return out
+
+
+def anki_reply_problems(slug: str, rows: list[dict], res: dict) -> list[str]:
+    """Why a remove reply does not match its request: every asked note removed or already gone, and every removed
+    note's snapshot carries the item's guid and LearnId (a second check on the bridge)."""
+    want = {r["anki"]["note_id"]: anki_item(slug, r) for r in rows}
+    removed, before = list(res.get("removed") or []), list(res.get("missing_before") or [])
+    out = []
+    if sorted(removed + before) != sorted(want):
+        out.append(f"removed {removed} and already gone {before}, but asked for {sorted(want)}")
+    for nid in removed:
+        s, w = (res.get("snapshots") or {}).get(str(nid)) or {}, want.get(nid)
+        if w is None or s.get("guid") != w["guid"] or (s.get("fields") or {}).get("LearnId") != w["key"]:
+            out.append(f"note {nid}: the removed note carries guid {s.get('guid')!r} and LearnId "
+                       f"{(s.get('fields') or {}).get('LearnId')!r}, not {w and w['guid']!r} / {w and w['key']!r}")
+    return out
+
+
+def anki_pull(st: State, slug: str, today: dt.date) -> dict:
+    """Read the linked notes' cards and review logs from a copy of the collection into topics/<slug>/anki-history.json.
+    An item takes a note's history only when that note carries the item's guid and LearnId (the bridge checks it,
+    and so does this): a recorded note id alone may name an unrelated note after a profile change or a full sync."""
+    cfg = anki_need(st, slug)
+    rows = [r for r in read_jsonl(st.reviews_path) if r.get("topic") == slug and handed(r)]
+    anki_guard(cfg)
+    items = [anki_item(slug, r) for r in rows]
+    Path(cfg["backup_dir"]).mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="pull-", dir=cfg["backup_dir"]) as tmp:
+        res = anki_call(cfg, {"op": "pull", "collection": str(anki_copy(cfg, Path(tmp))), "items": items,
+                              "tag": cfg["tag"]})
+    if not res.get("ok"):
+        sys.exit(f"Anki pull failed: {res.get('error')} (the cached history is unchanged)")
+    out = {"pulled": dt.datetime.now().isoformat(timespec="seconds"), "date": today.isoformat(),
+           "collection": cfg["collection"], "deck": cfg["deck"], "items": {}, "orphans": res.get("orphans", [])}
+    elsewhere = [r["id"] for r in rows
+                 if not anki_same_collection((r.get("anki") or {}).get("collection"), cfg["collection"])]
+    if elsewhere:
+        out["collection_mismatch"] = elsewhere
+    ident = res.get("identity") or {}
+    for r in rows:
+        want = anki_item(slug, r)
+        st_, idn = res["items"].get(want["key"]), dict(ident.get(want["key"]) or {})
+        word = ", ".join(targets_of(r)) or card_of(r)["back"]
+        if st_ and (st_.get("guid") != want["guid"] or (st_.get("fields") or {}).get("LearnId") != want["key"]):
+            idn = {"status": "conflict",
+                   "error": f"the bridge returned note {st_.get('note_id')} (guid {st_.get('guid')!r}, LearnId "
+                            f"{(st_.get('fields') or {}).get('LearnId')!r}), not this item's: nothing taken from it"}
+            st_ = None
+        if not st_ or not st_.get("cards"):
+            out["items"][r["id"]] = {"word": word, "exists": False}
+            if idn.get("status") in ("stale", "conflict"):
+                out["items"][r["id"]].update(identity=idn["status"], error=idn.get("error"))
+            continue
+        c = st_["cards"][0]
+        out["items"][r["id"]] = {
+            "word": word, "exists": True, "note_id": st_["note_id"], "card_id": c["card_id"], "deck": c["deck"],
+            "type": c["type"], "queue": c["queue"], "interval": c["interval"], "reps": c["reps"],
+            "lapses": c["lapses"], "due_date": c["due_date"], "difficulty": c["difficulty"],
+            "revlog": [[dt.datetime.fromtimestamp(t).date().isoformat(), b, k, ivl] for t, b, k, ivl in c["revlog"]]}
+        if want["note_id"] != st_["note_id"]:
+            out["items"][r["id"]]["relinked_from"] = want["note_id"]
+        if idn.get("others"):
+            out["items"][r["id"]]["copies"] = idn["others"]
+    write_json(st.topics_dir / slug / ANKI_HISTORY, out)
+    return out
+
+
+def anki_cache(st: State, slug: str) -> dict | None:
+    return read_json(st.topics_dir / slug / ANKI_HISTORY, None)
+
+
+def hard_words(st: State, slug: str, today: dt.date, days: int = ANKI_HARD_DAYS,
+               top: int = ANKI_HARD_TOP) -> list[tuple[str, str, str]]:
+    """(id, word, why) for the topic's hard words, hardest first: in Anki, two or more Again presses within `days`,
+    a lapse, or Again as the last answer; before its first Anki review, two or more tutor misses."""
+    cache = anki_cache(st, slug) or {"items": {}}
+    rows = {r["id"]: r for r in read_jsonl(st.reviews_path) if r.get("topic") == slug and handed(r)}
+    since = (today - dt.timedelta(days=days)).isoformat()
+    found = []
+    for rid, r in rows.items():
+        it = cache["items"].get(rid) or {}
+        if it and not it.get("exists"):
+            continue
+        log = [e for e in it.get("revlog", []) if e[1] in (1, 2, 3, 4)]  # manual reschedules carry no answer
+        again = sum(1 for e in log if e[1] == 1 and e[0] >= since)
+        lapses = it.get("lapses", 0)
+        last_again = bool(log) and log[-1][1] == 1
+        tutor = sum(1 for h in r.get("history", []) if h.get("grade") == "again" and not h.get("retry")
+                    and not h.get("voided"))
+        why = []
+        if again >= 2:
+            why.append(f"{again}x Again in {days} d")
+        if lapses:
+            why.append(f"{lapses} lapse(s)")
+        if last_again:
+            why.append("last answer Again")
+        if not log and tutor >= 2:
+            why.append(f"{tutor} misses with the tutor, not yet reviewed in Anki")
+        if why:
+            word = it.get("word") or ", ".join(targets_of(r))
+            found.append(((again + 2 * lapses + last_again, tutor), rid, word, ", ".join(why)))
+    found.sort(key=lambda x: (-x[0][0], -x[0][1], x[1]))
+    return [(rid, word, why) for _, rid, word, why in found[:top]]
+
+
+def anki_findings(st: State, slug: str, run: dt.date) -> list[tuple[str, str]]:
+    """prep-check lines for a topic whose words go to Anki (none for a topic that has not opted in)."""
+    rows = [r for r in read_jsonl(st.reviews_path) if r.get("topic") == slug]
+    linked = [r for r in rows if handed(r)]
+    cfg = anki_topic(st, slug)
+    if cfg is None:
+        return [("FAIL", f"{len(linked)} {slug} item(s) are scheduled in Anki but {slug} is not in {ANKI_CONFIG}: "
+                         f"enable it again, or bring them back (learn.py anki unlink {slug} --all --why ...)")] if linked else []
+    out: list[tuple[str, str]] = []
+    for r in rows:
+        if r.get("status") != "active" or r.get("kind") != "vocab" or r.get("tutor_only"):
+            continue
+        if not r.get("card"):
+            out.append(("FAIL", f"{r['id']} is a word item of an Anki topic with no learner-facing answer: learn.py "
+                                f"review edit {r['id']} --answer \"...\" (or --tutor-only \"<why it needs the tutor>\")"))
+        else:
+            out += [("FAIL", m) for m in card_problems(r)]
+    pending = [r for r in anki_pending(rows, slug) if not card_problems(r)]
+    if pending:
+        out.append(("WARN", f"{len(pending)} word item(s) wait for the Anki handoff and stay in the tutor queue until it "
+                            f"is confirmed ({', '.join(r['id'] for r in pending[:8])}): learn.py anki push {slug} with "
+                            "Anki closed"))
+    if not linked:
+        return out
+    cache = anki_cache(st, slug)
+    if cache is None:
+        out.append(("WARN", f"Anki review history never pulled: learn.py anki pull {slug} (Anki closed) before "
+                            "choosing words for this session"))
+    else:
+        age = (run - dt.date.fromisoformat(cache["date"])).days
+        if age > ANKI_STALE_DAYS:
+            out.append(("WARN", f"Anki review history is {age} days old (pulled {cache['date']}): learn.py anki pull "
+                                f"{slug} (Anki closed)"))
+        ids = {r["id"] for r in linked}
+        gone = [rid for rid, it in cache["items"].items()
+                if not it.get("exists") and not it.get("identity") and rid in ids]
+        if gone:
+            out.append(("WARN", f"{', '.join(gone)}: the Anki note is gone (deleted in Anki?), so no scheduler has "
+                                f"the word: learn.py anki unlink {slug} {' '.join(gone)} --why \"note deleted in Anki\""))
+        clash = [rid for rid, it in cache["items"].items() if it.get("identity") and rid in ids]
+        if clash:
+            out.append(("WARN", f"{', '.join(clash)}: no single Anki note carries the item's guid and LearnId (the "
+                                "note at the recorded id is another note, or several notes claim it), so nothing was "
+                                "read for them and --remove-notes refuses them: look in Anki (Browse: "
+                                f"LearnId:{anki_key(slug, clash[0])}) and check the collection in {ANKI_CONFIG}"))
+        if cache.get("orphans"):
+            out.append(("WARN", f"{len(cache['orphans'])} note(s) carry the tag {cfg['tag']} but no item here names "
+                                "them: " + ", ".join(str(o.get("LearnId") or o["note_id"]) for o in cache["orphans"][:6])))
+    elsewhere = [r["id"] for r in linked
+                 if not anki_same_collection((r.get("anki") or {}).get("collection"), cfg["collection"])]
+    if elsewhere:
+        out.append(("WARN", f"{', '.join(elsewhere[:8])}: handed to another collection than the one {ANKI_CONFIG} "
+                            f"names now ({cfg['collection']}): --remove-notes refuses them; set the collection back, "
+                            "or unlink them without --remove-notes"))
+    hard = hard_words(st, slug, run)
+    if hard:
+        out.append(("INFO", "hard words from Anki, to meet in a fresh context in this session (a text, a task, a "
+                            "question; never a review box: Anki schedules them): "
+                            + "; ".join(f"{w} ({rid}: {why})" for rid, w, why in hard)))
+    return out
+
+
+def anki_lines(st: State, slug: str, today: dt.date) -> list[str]:
+    rows = [r for r in read_jsonl(st.reviews_path) if r.get("topic") == slug]
+    linked = [r for r in rows if handed(r)]
+    cfg = anki_topic(st, slug)
+    if cfg is None and not linked:
+        return []
+    out = []
+    if cfg is None:
+        return [f"  anki: {len(linked)} item(s) scheduled in Anki but {slug} is not in {ANKI_CONFIG}"]
+    pending = anki_pending(rows, slug)
+    out.append(f"  anki: {len(linked)} word(s) scheduled in Anki (deck {cfg['deck']})"
+               + (f"; {len(pending)} wait for the handoff and stay in the tutor queue until it is confirmed "
+                  f"({', '.join(r['id'] for r in pending[:8])}): learn.py anki push {slug}" if pending else ""))
+    cache = anki_cache(st, slug)
+    if linked:
+        out.append("  anki: review history " + (f"pulled {cache['date']}" if cache else "never pulled")
+                   + (f" ({(today - dt.date.fromisoformat(cache['date'])).days} d ago)" if cache else "")
+                   + (f"; refresh: learn.py anki pull {slug} (Anki closed)" if not cache or
+                      (today - dt.date.fromisoformat(cache["date"])).days > ANKI_STALE_DAYS else ""))
+    hard = hard_words(st, slug, today)
+    if hard:
+        out.append("  anki: hard words for a fresh context: " + "; ".join(f"{w} ({why})" for _, w, why in hard))
+    for f in anki_findings(st, slug, today):
+        if f[0] in ("FAIL", "WARN") and "wait for the Anki handoff" not in f[1] and "history" not in f[1]:
+            out.append(f"  anki {f[0]}: {f[1]}")
+    return out
+
+
+def anki_seed(st: State, slug: str, path: Path, today: dt.date, dry_run: bool) -> None:
+    """Apply a seed file (the topic's cards for existing word items, splits of combined items, items kept with the
+    tutor) to reviews.jsonl. All or nothing: a stale or bad entry refuses the whole file. A second run changes
+    nothing."""
+    spec = read_json(path, None)
+    if spec is None:
+        sys.exit(f"no seed file {path}")
+    if spec.get("topic") not in (None, slug):
+        sys.exit(f"{path} is for topic {spec.get('topic')}, not {slug}")
+    rows = read_jsonl(st.reviews_path)
+    by_id = {r["id"]: r for r in rows}
+    errors, plan = [], []
+    new_rows: list[dict] = []
+
+    def card(c: dict) -> dict:
+        return {"front": c["front"].strip(), "back": c["back"].strip(), "extra": (c.get("extra") or "").strip()}
+
+    for c in spec.get("cards", []):
+        target = clean_target(c["target"])
+        if c.get("id"):
+            r = by_id.get(c["id"])
+            if r is None or r.get("topic") != slug:
+                errors.append(f"{c['id']}: not a {slug} review item")
+                continue
+            if r.get("kind") != "vocab":
+                errors.append(f"{c['id']}: kind {r.get('kind')}, not vocab")
+                continue
+            if r.get("target") != target:
+                errors.append(f"{c['id']}: its target is now '{r.get('target')}', the seed expects '{target}' (the "
+                              "item changed since the seed was written: compare before writing)")
+                continue
+            if r["status"] not in ("active", "anki"):
+                errors.append(f"{c['id']}: status {r['status']}")
+                continue
+            if r.get("card") == card(c):
+                continue
+            if handed(r):
+                errors.append(f"{c['id']}: already in Anki with another card text; change the note in Anki")
+                continue
+            plan.append((r, {"card": card(c)}))
+            errors += card_problems({**r, "card": card(c)})
+        elif c.get("split"):
+            parent = by_id.get(c["split"])
+            if parent is None or parent.get("topic") != slug:
+                errors.append(f"split {c['split']}: not a {slug} review item")
+                continue
+            words = targets_of(parent)
+            if target not in words:
+                errors.append(f"split {c['split']}: '{target}' is not one of its targets ({parent.get('target')})")
+                continue
+            part = next((r for r in rows + new_rows if r.get("supersedes") == c["split"] and r.get("target") == target), None)
+            if part is not None:
+                if part.get("card") != card(c):
+                    if handed(part):
+                        errors.append(f"{part['id']} (part of {c['split']}): already in Anki with another card text")
+                    else:
+                        plan.append((part, {"card": card(c)}))
+                continue
+            rid = next_id(rows + new_rows, "r")
+            part = {"id": rid, "topic": slug, "prompt": c["front"].strip(), "criterion": c["criterion"],
+                    "error": "", "evidence": c.get("evidence") or f"part of {c['split']} ({parent.get('target')})",
+                    "created": today.isoformat(), "due": (today + dt.timedelta(days=FIRST_DUE_DAYS)).isoformat(),
+                    "kind": "vocab", "history": [], "status": "active", "state": "new", "stability": None,
+                    "difficulty": None, "last_review": None, "interval": None, "reps": 0, "lapses": 0,
+                    "target": target, "supersedes": c["split"], "card": card(c)}
+            errors += card_problems(part)
+            new_rows.append(part)
+        else:
+            errors.append(f"seed entry without id or split: {c}")
+    for t in spec.get("tutor_only", []):
+        r = by_id.get(t["id"])
+        if r is None or r.get("topic") != slug:
+            errors.append(f"tutor_only {t['id']}: not a {slug} review item")
+        elif handed(r):
+            errors.append(f"tutor_only {t['id']}: already in Anki (learn.py anki unlink first)")
+        elif r.get("tutor_only") != t["why"]:
+            plan.append((r, {"tutor_only": t["why"]}))
+    splits = sorted({p["supersedes"] for p in new_rows} | {c["split"] for c in spec.get("cards", []) if c.get("split")})
+    to_supersede = [by_id[s] for s in splits if s in by_id and by_id[s]["status"] == "active"]
+    for s in splits:
+        if s in by_id and by_id[s]["status"] not in ("active", "superseded"):
+            errors.append(f"split {s}: status {by_id[s]['status']}, cannot be superseded")
+    if errors:
+        sys.exit(f"anki seed {slug}: nothing written, {len(errors)} problem(s):\n  " + "\n  ".join(errors))
+    for r in to_supersede:
+        print(f"{'would supersede' if dry_run else 'supersede'} {r['id']} (combined: {r.get('target')}); history kept")
+    for r, change in plan:
+        what = "card" if "card" in change else "tutor-only"
+        val = (f"{change['card']['front']}  ->  {change['card']['back']}" if "card" in change else change["tutor_only"])
+        print(f"{'would set' if dry_run else 'set'} {what} {r['id']}: {val}")
+    for p in new_rows:
+        print(f"{'would add' if dry_run else 'add'} {p['id']} (part of {p['supersedes']}, target {p['target']}): "
+              f"{p['card']['front']}  ->  {p['card']['back']}")
+    n = len(to_supersede) + len(plan) + len(new_rows)
+    if dry_run or not n:
+        print(f"anki seed {slug}: {n} change(s)" + (" (dry run, nothing written)" if dry_run else ", nothing to do"))
+        return
+    saved = anki_backup(st, anki_topic(st, slug), "seed", collection=False)
+    for r in to_supersede:
+        r["superseded"] = {"date": today.isoformat(), "why": "combined item split into one card per word for Anki "
+                           "(anki seed)", "status": r["status"], "due": r.get("due")}
+        r.update(status="superseded", due=None)
+    for r, change in plan:
+        r.update(change)
+    rows += new_rows
+    write_jsonl(st.reviews_path, rows)
+    print(f"anki seed {slug}: {n} change(s) written" + (f" (backup: {saved[0]})" if saved else "")
+          + f"; next: learn.py anki push {slug} --dry-run, then without --dry-run")
+
+
+def anki_unlink(st: State, slug: str, ids: list[str], all_: bool, why: str, remove: bool, dry_run: bool,
+                today: dt.date) -> None:
+    """Bring handed-over items back to the tutor queue (status and due date as they were at the handoff), kept with
+    the tutor from then on. With `remove`, their notes are removed from the collection first, after their review logs
+    are copied onto the items; a failed removal changes nothing here."""
+    why = reason(why, "--why")
+    rows = read_jsonl(st.reviews_path)
+    linked = [r for r in rows if r.get("topic") == slug and handed(r)]
+    pick = linked if all_ else [r for r in linked if r["id"] in ids]
+    missing = [] if all_ else [i for i in ids if i not in {r["id"] for r in linked}]
+    if missing:
+        sys.exit(f"not scheduled in Anki: {', '.join(missing)}")
+    if not pick:
+        print(f"anki unlink {slug}: nothing is scheduled in Anki")
+        return
+    snaps: dict = {}
+    if remove:
+        cfg = anki_need(st, slug)
+        bad = anki_identity_problems(slug, cfg, pick)
+        if bad:
+            sys.exit(f"anki unlink {slug} --remove-notes refused, nothing was opened or changed: a note is removed only "
+                     "when its recorded id, guid and LearnId all name it in this collection:\n  " + "\n  ".join(bad)
+                     + "\n  (without --remove-notes the items come back to the tutor and their notes stay in Anki, "
+                     "to delete there)")
+        anki_guard(cfg)
+        req = {"op": "remove", "note_type": cfg["note_type"], "items": [anki_item(slug, r) for r in pick]}
+        if dry_run:
+            Path(cfg["backup_dir"]).mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix="dry-run-", dir=cfg["backup_dir"]) as tmp:
+                res = anki_call(cfg, {**req, "collection": str(anki_copy(cfg, Path(tmp)))})
+            if not res.get("ok"):
+                sys.exit(f"dry run on a copy failed: {res.get('error')}")
+            bad = anki_reply_problems(slug, pick, res)
+            if bad:
+                sys.exit(f"dry run on a copy: the bridge's reply does not match the request: {'; '.join(bad)}")
+            print(f"dry run on a copy: would remove {len(res['removed'])} note(s)"
+                  + (f"; already gone: {res['missing_before']}" if res["missing_before"] else ""))
+        else:
+            try:
+                saved = anki_backup(st, cfg, "unlink")
+            except OSError as e:
+                sys.exit(f"cannot back up the collection before removing notes ({e}): Anki may be open. Nothing changed")
+            res = anki_call(cfg, {**req, "collection": cfg["collection"]})
+            if not res.get("ok"):
+                sys.exit(f"Anki removal failed: {res.get('error')}; nothing changed here (backup: {saved[-1]})")
+            bad = anki_reply_problems(slug, pick, res)
+            if bad:
+                sys.exit(f"Anki removal: the bridge's reply does not match the request ({'; '.join(bad)}); nothing "
+                         f"changed here: compare the collection with the backup {saved[-1]}")
+            snaps = res.get("snapshots") or {}
+    for r in pick:
+        b = r["anki"].get("before") or {}
+        print(f"{'would bring back' if dry_run else 'back in the tutor queue:'} {r['id']} "
+              f"(status {b.get('status', 'active')}, due {b.get('due')})" + (" with its note removed" if remove else ""))
+    if dry_run:
+        if not remove:
+            print("  the notes would stay in Anki: suspend or delete them there, or add --remove-notes")
+        return
+    for r in pick:
+        a = r.pop("anki")
+        b = a.get("before") or {}
+        snap = snaps.get(str(a.get("note_id")))
+        entry = {"date": today.isoformat(), "event": "unlinked", "why": why, "note_id": a.get("note_id"),
+                 "handed": a.get("handed"), "removed": bool(remove)}
+        if snap and snap.get("cards"):
+            entry["anki_revlog"] = [[dt.datetime.fromtimestamp(t).date().isoformat(), btn, k, ivl]
+                                    for t, btn, k, ivl in snap["cards"][0]["revlog"]]
+        r["anki_log"] = r.get("anki_log", []) + [entry]
+        r["status"] = b.get("status") or "active"
+        r["due"] = b.get("due") or (today + dt.timedelta(days=MIN_GAP_DAYS)).isoformat()
+        r["tutor_only"] = f"unlinked from Anki {today.isoformat()}: {why}"
+    write_jsonl(st.reviews_path, rows)
+    print(f"anki unlink {slug}: {len(pick)} item(s) back with the tutor"
+          + ("" if remove else "; their notes are still in Anki: suspend or delete them there (or run again with "
+             "--remove-notes before the next review there), or the word is scheduled twice"))
+
+
+def cmd_anki(st: State, args, today: dt.date) -> None:
+    slug = args.slug
+    if args.action == "enable":
+        st.topic(slug)
+        cfg = anki_config(st)
+        coll = args.collection or (cfg.get("topics", {}).get(slug) or {}).get("collection") or cfg.get("collection")
+        if not coll:
+            sys.exit("--collection is needed: the path of the profile's collection.anki2 (Anki closed)")
+        if not Path(coll).is_file():
+            sys.exit(f"no Anki collection at {coll}")
+        if not args.deck.strip() or args.deck.strip().lower() == "default":
+            sys.exit("--deck: give the topic its own deck (not the generic Default deck)")
+        cfg.setdefault("collection", coll)
+        if args.python:
+            cfg["python"] = args.python
+        cfg.setdefault("python", str(ANKI_DEFAULT_PYTHON))
+        if args.backup_dir:
+            cfg["backup_dir"] = args.backup_dir
+        t = cfg.setdefault("topics", {}).get(slug, {})
+        t.update(deck=args.deck.strip(), since=t.get("since") or today.isoformat())
+        if coll != cfg["collection"]:
+            t["collection"] = coll
+        cfg["topics"][slug] = t
+        if not Path(cfg["python"]).is_file():
+            print(f"note: no Anki Python at {cfg['python']} yet (--python sets it)")
+        write_json(st.home / ANKI_CONFIG, cfg)
+        print(f"{slug}: words go to Anki deck '{t['deck']}' in {coll} ({st.home / ANKI_CONFIG}); "
+              f"next: learn.py anki check {slug}")
+    elif args.action == "disable":
+        cfg = anki_config(st)
+        linked = [r["id"] for r in read_jsonl(st.reviews_path) if r.get("topic") == slug and handed(r)]
+        if linked:
+            sys.exit(f"{len(linked)} {slug} item(s) are scheduled in Anki ({', '.join(linked[:8])}): bring them back "
+                     f"first (learn.py anki unlink {slug} --all --remove-notes --why ...), so no word is left without "
+                     "a scheduler")
+        if slug in (cfg.get("topics") or {}):
+            del cfg["topics"][slug]
+            write_json(st.home / ANKI_CONFIG, cfg)
+        print(f"{slug}: not an Anki topic; its word items stay with the tutor")
+    elif args.action == "check":
+        cfg = anki_need(st, slug)
+        rows = [r for r in read_jsonl(st.reviews_path) if r.get("topic") == slug]
+        print(f"config   {st.home / ANKI_CONFIG}: deck '{cfg['deck']}', note type {cfg['note_type']}, tag {cfg['tag']}")
+        print(f"python   {cfg['python']}" + ("" if Path(cfg["python"]).is_file() else "  MISSING"))
+        src = anki_collection(cfg)
+        print(f"file     {src} ({src.stat().st_size / 1e6:.1f} MB, modified "
+              f"{dt.datetime.fromtimestamp(src.stat().st_mtime).isoformat(timespec='minutes')})")
+        anki_guard(cfg)
+        print("app      closed")
+        Path(cfg["backup_dir"]).mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="check-", dir=cfg["backup_dir"]) as tmp:
+            res = anki_call(cfg, {"op": "probe", "collection": str(anki_copy(cfg, Path(tmp))),
+                                  "note_type": cfg["note_type"], "deck": cfg["deck"], "tag": cfg["tag"]})
+        if not res.get("ok"):
+            sys.exit(f"probe on a copy failed: {res.get('error')}")
+        print(f"anki     {res['anki_version']}: {res['notes_total']} notes; note type "
+              f"{'present' if res['note_type'] else 'created at the first push'}; deck "
+              f"{'present' if res['deck'] else 'created at the first push'}; {res['tagged_notes']} note(s) tagged "
+              f"{cfg['tag']}")
+        linked, pending = [r for r in rows if handed(r)], anki_pending(rows, slug)
+        print(f"items    {len(linked)} in Anki, {len(pending)} waiting for the handoff, "
+              f"{sum(1 for r in rows if r.get('tutor_only') and r.get('status') == 'active')} kept with the tutor")
+        if res["tagged_notes"] != len(linked):
+            print(f"note: {res['tagged_notes']} tagged note(s) vs {len(linked)} linked item(s): `anki pull` lists "
+                  "the difference")
+        for r in pending:
+            for m in card_problems(r):
+                print(f"FAIL {m}")
+    elif args.action == "seed":
+        anki_seed(st, slug, Path(args.file) if args.file else st.topics_dir / slug / ANKI_SEED, today, args.dry_run)
+    elif args.action == "push":
+        anki_need(st, slug)
+        anki_push(st, slug, ids=args.ids or None, dry_run=args.dry_run, today=today)
+    elif args.action == "pull":
+        out = anki_pull(st, slug, today)
+        gone = [rid for rid, it in out["items"].items() if not it.get("exists") and not it.get("identity")]
+        print(f"anki pull {slug}: {len(out['items'])} item(s) read from a copy of the collection into "
+              f"{st.topics_dir / slug / ANKI_HISTORY}"
+              + (f"; notes gone: {', '.join(gone)}" if gone else "")
+              + (f"; {len(out['orphans'])} tagged note(s) not linked here" if out["orphans"] else ""))
+        for rid, it in out["items"].items():
+            if it.get("identity"):
+                print(f"  NOT READ {rid} ({it['identity']}): {it.get('error')}")
+            if it.get("exists") and "relinked_from" in it:
+                print(f"  {rid}: read from note {it['note_id']}, found by its guid and LearnId (recorded note id "
+                      f"{it['relinked_from']})")
+            if it.get("copies"):
+                print(f"  {rid}: notes {it['copies']} also carry its guid or LearnId (a copy in Anki?)")
+        if out.get("collection_mismatch"):
+            print(f"  {', '.join(out['collection_mismatch'])}: handed to another collection than the one {ANKI_CONFIG} "
+                  f"names now ({out['collection']}): --remove-notes refuses them")
+        for rid, w, why in hard_words(st, slug, today):
+            print(f"  hard: {w} ({rid}: {why})")
+    elif args.action == "hard":
+        found = hard_words(st, slug, today, args.days, args.top)
+        cache = anki_cache(st, slug)
+        print(f"hard words of {slug} (history pulled {cache['date'] if cache else 'never'}; window {args.days} d)")
+        for rid, w, why in found:
+            print(f"  {w} ({rid}: {why})")
+        if not found:
+            print("  none")
+    elif args.action == "list":
+        cache = anki_cache(st, slug) or {"items": {}}
+        for r in read_jsonl(st.reviews_path):
+            if r.get("topic") != slug or not (handed(r) or r in anki_pending([r], slug)):
+                continue
+            it = cache["items"].get(r["id"]) or {}
+            c = card_of(r)
+            state = ("waiting for the handoff" if not handed(r) else f"note {r['anki']['note_id']}, since "
+                     f"{r['anki']['handed']}" + (f", {it.get('reps')} reviews, {it.get('lapses')} lapses"
+                                                 if it.get("exists") else ", note gone" if it else ""))
+            print(f"{r['id']}  {c['front']}  ->  {c['back']}  [{state}]")
+    elif args.action == "unlink":
+        if not args.ids and not args.all:
+            sys.exit("name the items, or --all")
+        anki_unlink(st, slug, args.ids, args.all, args.why, args.remove_notes, args.dry_run, today)
+
+
 # ---------- selftest ----------
 
 def selftest() -> None:
@@ -3453,6 +4472,17 @@ def selftest() -> None:
         assert "Prep: pending" in build_plan(st, now, 7)[0]["description"]
         run("topic", "prep", "tabpfn", "--status", "blocked", "--note", "accept licence")
         assert "YOU MUST: accept licence" in build_plan(st, now, 7)[0]["description"]
+        # --override is refused while page-side defects remain (missing key/page), and permitted once only gate-side
+        # runner/report blocks remain.
+        ov_code, ov_out = _capture(st, p, now, "topic", "prep", "tabpfn", "--status", "ready", "--override", "selftest")
+        assert ov_code != 0 and "--override refused" in ov_out, ov_out
+        tbd = st.topics_dir / "tabpfn"
+        min_key = ("# key\nReviews: none\n## Plan\n- x\n## Glossary\n- t\n## Likely mistakes\n- x\n"
+                   "## Exit\nq\n## 10-minute version\nx\nPaper: file:///x/p.pdf pp. 1-2\n")
+        write_text(tbd / "prep" / "2026-10-30.tutor-only.md", min_key)
+        write_text(tbd / "page" / "tabpfn.html",
+                   '<div class="box q"><p class="point">Point: test the prior.</p><p>Which prior wins?</p>'
+                   '<textarea data-q="Q1" data-no-hint></textarea></div><script src="submit-to-tutor.js"></script>')
         run("topic", "prep", "tabpfn", "--status", "ready", "--override", "selftest: the gate has its own test")
         events = build_plan(st, now, 7)
         assert [e["key"] for e in events] == ["tabpfn:2026-10-30", "tabpfn:2026-10-31"], events
@@ -3491,6 +4521,7 @@ def selftest() -> None:
         later = dt.datetime(2026, 10, 31, 9, 0)  # after the 07:45 session: closing it books Monday
         dispatch(st, p.parse_args(["topic", "next", "tabpfn", "--date", "2026-11-02", "--minutes", "45", "--task", "mon"]), later)
         assert [ns["date"] for ns in booked(st, st.topic("tabpfn"))] == ["2026-10-31", "2026-11-02"]
+        write_text(tbd / "prep" / "2026-11-02.tutor-only.md", min_key)
         run("topic", "prep", "tabpfn", "--status", "ready", "--date", "2026-11-02", "--override", "selftest")
         assert [ns["prep"]["status"] for ns in booked(st, st.topic("tabpfn"))] == ["pending", "ready"]
         run("topic", "set", "tabpfn", "--status", "paused")
@@ -3499,12 +4530,15 @@ def selftest() -> None:
         run("feedback", "resolve", "f001", "--change", "cap at one", "--escaped", "none: no gate counts traps")
         assert read_jsonl(st.feedback_path)[0]["status"] == "awaiting-owner"
     selftest_vocab(p)
+    selftest_anki(p)
+    selftest_anki_live(p)
     selftest_fsrs(p)
     selftest_feedback(p)
     selftest_focus(p)
     selftest_gate(p)
     selftest_pilot(p)
     selftest_coverage(p)
+    selftest_anki_identity()
     selftest_docs()
     print("selftest ok")
 
@@ -3519,7 +4553,117 @@ DOC_PINS = [
     ("references/recurring-feedback.md", f"first due at {FIRST_DUE_DAYS} days ({FIRST_DUE_DAYS_ERROR} with `--error`)"),
     ("references/recurring-feedback.md", f"`MIN_GAP_DAYS = {MIN_GAP_DAYS}`"),
     ("scripts/learn.py", f"next interval would exceed {RETIRE_AFTER_DAYS} days"),
+    ("references/anki.md", f"older than {ANKI_STALE_DAYS} days"),
+    ("references/anki.md", f"in the last {ANKI_HARD_DAYS} days"),
+    ("references/anki.md", f"the hardest {ANKI_HARD_TOP}"),
+    ("references/anki.md", f"longer than {CARD_MAX} characters"),
 ]
+
+
+def selftest_anki_identity() -> None:
+    """Anki identity guard (2026-12-19): a recorded note id alone never removes a note or takes its history. The
+    bridge is mocked here; scripts/anki_bridge.py checks the same in the collection (identify, op_remove)."""
+    saved_hooks = dict(ANKI_HOOKS)
+    calls: list[dict] = []
+    box: dict = {}
+    today = dt.date(2026, 12, 19)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            st = State(Path(tmp))
+            coll = Path(tmp) / "profile" / "collection.anki2"
+            coll.parent.mkdir()
+            coll.write_bytes(b"never opened: the bridge is mocked")
+            other = str(Path(tmp) / "other-profile" / "collection.anki2")
+            write_json(st.home / ANKI_CONFIG, {"collection": str(coll), "python": sys.executable,
+                                                "backup_dir": str(Path(tmp) / "bk"), "topics": {"nl": {"deck": "NL::W"}}})
+            (st.topics_dir / "nl").mkdir(parents=True)
+            ANKI_HOOKS["running"] = lambda cfg: []
+            ANKI_HOOKS["call"] = lambda cfg, req: (calls.append(req), box["reply"](req))[1]
+
+            def row(rid, nid, collection=None):
+                return {"id": rid, "topic": "nl", "kind": "vocab", "status": "anki", "due": None, "target": "de wijk",
+                        "prompt": "wijk?", "criterion": "de wijk", "history": [],
+                        "card": {"front": "Hoe zeg je 'district'?", "back": "de wijk", "extra": ""},
+                        "anki": {"note_id": nid, "card_id": None, "guid": anki_guid("nl", rid),
+                                 "key": anki_key("nl", rid), "deck": "NL::W", "collection": collection or str(coll),
+                                 "handed": "2026-12-01", "action": "added",
+                                 "before": {"status": "active", "due": "2026-12-05"}}}
+
+            def note(nid, guid, key):
+                return {"note_id": nid, "guid": guid, "fields": {"LearnId": key}, "tags": ["learn::nl"],
+                        "cards": [{"card_id": nid + 1, "deck": "NL::W", "type": 2, "queue": 2, "interval": 5,
+                                   "reps": 3, "lapses": 1, "due_date": "2026-12-25", "difficulty": 5.0,
+                                   "stability": 4.0, "revlog": [[1765000000, 1, 1, 1], [1765100000, 3, 1, 5]]}]}
+
+            def unlink(rid, dry=False):
+                anki_unlink(st, "nl", [rid], False, "selftest identity", True, dry, today)
+
+            def refused(fn, *words):
+                try:
+                    fn()
+                except SystemExit as e:
+                    assert all(w in str(e) for w in words), e
+                    return
+                raise AssertionError(f"not refused: {words}")
+
+            # Handed to another profile, or no note id: refused before the bridge is called, nothing written.
+            write_jsonl(st.reviews_path, [row("r001", 111, collection=other), row("r002", None)])
+            before = st.reviews_path.read_text(encoding="utf-8")
+            box["reply"] = lambda req: {"ok": True, "removed": [], "missing_before": [], "snapshots": {}}
+            refused(lambda: unlink("r001"), "another profile", "nothing was opened")
+            refused(lambda: unlink("r001", dry=True), "another profile")
+            refused(lambda: unlink("r002"), "no note id recorded")
+            assert calls == [] and st.reviews_path.read_text(encoding="utf-8") == before, calls
+
+            # The request names note id, guid and LearnId (never bare ids); a reply whose removed note is another
+            # note is refused and reviews.jsonl is left alone. The same path spelled with `.` is the same collection.
+            write_jsonl(st.reviews_path, [row("r001", 111, collection=str(coll.parent / "." / coll.name))])
+            before = st.reviews_path.read_text(encoding="utf-8")
+            box["reply"] = lambda req: {"ok": True, "removed": [111], "missing_before": [], "still_there": [],
+                                        "snapshots": {"111": note(111, "user-own-note", "")}}
+            refused(lambda: unlink("r001"), "does not match", "nothing changed here")
+            assert st.reviews_path.read_text(encoding="utf-8") == before
+            assert "note_ids" not in calls[-1] and calls[-1]["note_type"] == ANKI_NOTE_TYPE and calls[-1]["items"] == [
+                {"key": "nl-r001", "guid": "learn-nl-r001", "note_id": 111}], calls[-1]
+            box["reply"] = lambda req: {"ok": True, "removed": [], "missing_before": [], "still_there": [],
+                                        "snapshots": {}}
+            refused(lambda: unlink("r001", dry=True), "does not match")
+            box["reply"] = lambda req: {"ok": True, "removed": [111], "missing_before": [], "still_there": [],
+                                        "snapshots": {"111": note(111, "learn-nl-r001", "nl-r001")}, "identity": {}}
+            unlink("r001")
+            r = read_jsonl(st.reviews_path)[0]
+            assert r["status"] == "active" and "anki" not in r and r["anki_log"][-1]["removed"] \
+                and len(r["anki_log"][-1]["anki_revlog"]) == 2, r
+
+            # Pull: an item takes history only from a note carrying its guid and LearnId.
+            write_jsonl(st.reviews_path, [row("r001", 111), row("r002", 222), row("r003", 333), row("r004", 999),
+                                          row("r005", 555, collection=other)])
+
+            def pull_reply(req):
+                assert [it["note_id"] for it in req["items"]] == [111, 222, 333, 999, 555], req
+                return {"ok": True, "orphans": [], "items": {
+                    "nl-r001": note(111, "learn-nl-r001", "nl-r001"),
+                    "nl-r002": note(222, "user-own-note", ""),  # what a bridge without the identity check returned
+                    "nl-r003": None, "nl-r004": note(444, "learn-nl-r004", "nl-r004"), "nl-r005": None},
+                    "identity": {"nl-r003": {"status": "stale", "error": "note 333 is not this item's note"},
+                                 "nl-r004": {"status": "rediscovered", "note_id": 444, "others": []},
+                                 "nl-r005": {"status": "missing"}}}
+            box["reply"] = pull_reply
+            got = anki_pull(st, "nl", today)["items"]
+            assert got["r001"]["exists"] and got["r001"]["note_id"] == 111 and "relinked_from" not in got["r001"]
+            assert not got["r002"]["exists"] and got["r002"]["identity"] == "conflict" \
+                and "user-own-note" in got["r002"]["error"] and "revlog" not in got["r002"], got["r002"]
+            assert not got["r003"]["exists"] and got["r003"]["identity"] == "stale", got["r003"]
+            assert got["r004"]["exists"] and got["r004"]["note_id"] == 444 and got["r004"]["relinked_from"] == 999
+            assert not got["r005"]["exists"] and "identity" not in got["r005"], got["r005"]
+            msgs = [m for _, m in anki_findings(st, "nl", today)]
+            assert any(m.startswith("r002, r003: no single Anki note") for m in msgs), msgs
+            assert any(m.startswith("r005: the Anki note is gone") for m in msgs), msgs
+            assert any(m.startswith("r005: handed to another collection") for m in msgs), msgs
+            assert {rid for rid, _, _ in hard_words(st, "nl", today)} == {"r001", "r004"}
+    finally:
+        ANKI_HOOKS.clear()
+        ANKI_HOOKS.update(saved_hooks)
 
 
 def selftest_docs() -> None:
@@ -3879,6 +5023,12 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
                        + "<details><summary>If time: Q7</summary>" + box("Q7") + "</details>\n")
             code, out = run("prep-check", "pfn", "2026-11-12")
             assert code == 0, out
+            # Activity-weighted load (f169): 6 quick checks (1.5m each = 9m) + 3 exercises (5m each = 15m) = 24m <= 30m.
+            qchk = lambda i: (f'<div class="box q" data-kind="checkin"><span class="kind">Quick check · A{i}</span>'
+                              f'<div class="part"><textarea data-q="A{i}" data-no-hint></textarea></div></div>\n')
+            write_text(load_page, "".join(qchk(i) for i in range(1, 7)) + "".join(box(f"Q{i}") for i in range(1, 4)))
+            code, out = run("prep-check", "pfn", "2026-11-12")
+            assert code == 0, out
             assert core_boxes("<details><summary>Refresher</summary>" + box("R1") + "<details><summary>EXTRA (held)"
                               "</summary>" + box("R2") + "</details>" + box("R3") + "</details>" + box("R4")) == 3
             write_text(load_page, page_was)
@@ -3951,14 +5101,29 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
             assert "re-read: block(s)" not in out, out
             write_text(page, page_was)
             stem_now = ts.stem_hashes(str(page))
-            # A reader that has not flagged the must-flag fixtures with its prompt as it stands certifies nothing.
+            # lea-12: held-out calibration only; dev-only, incomplete or stale-hash fails ready-check, while
+            # empirically measured advisory failure types emit a loud WARN without failing calibration.
             write_text(ts_report, round_(fp(), 0))
             code, out = run("ready-check", "pfn", "--date", "2026-11-12")
             assert code == 1 and "reader uncalibrated" in out and "not make the page 'prepared for owner use'" in out, out
-            ts.record_calibration("astra", {c["file"]: (True, []) for c in ts.fixture_cases() if not ts.is_control(c)})
+            ts.record_calibration("astra", {c["file"]: (True, []) for c in ts.fixture_cases("dev")}, split="dev")
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert code == 1 and "reader uncalibrated" in out and "held-out suite" in out, out
+            held_files = [c["file"] for c in ts.fixture_cases("held-out")]
+            ts.record_calibration("astra", {f: (True, []) for f in held_files[1:]}, split="held-out")
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert code == 1 and "reader uncalibrated" in out and "incomplete" in out, out
+            ts.record_calibration("astra", {f: (True, []) for f in held_files}, split="held-out")
+            cal_path = Path(os.environ["LEARN_CALIBRATION"])
+            cal_raw = json.loads(cal_path.read_text(encoding="utf-8"))
+            cal_raw["sets"]["held-out"]["prompt"] = "0" * 16
+            write_text(cal_path, json.dumps(cal_raw))
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert code == 1 and "reader uncalibrated" in out and "stale" in out, out
+            ts.record_calibration("astra", {f: (True, []) for f in held_files}, split="held-out")
             write_text(ts_report, round_(fp(), 2, "\nOVERRULED Q1: the stem does give w.\n"))
             code, out = run("ready-check", "pfn", "--date", "2026-11-12")
-            assert code == 1 and "2 blocking objection(s), 1 overruled" in out, out
+            assert code == 1 and "2 blocking objection(s), 1 overruled" in out and "reader uncalibrated" not in out and "ADVISORY" not in out, out
             # BLOCKING 0 is not enough on a page with a question box: the answers must be compared with the key.
             write_text(ts_report, round_(fp(), 0))
             code, out = run("ready-check", "pfn", "--date", "2026-11-12")
@@ -4022,7 +5187,24 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
             assert "has no ARITHMETIC lines" in out, out
             write_text(ts_report, round_(fp(), 0, "ARITHMETIC Q1: no\n" + comp(kh, 0)))
             code, out = run("ready-check", "pfn", "--date", "2026-11-12")
-            assert code == 0 and "ARITHMETIC" not in out and "mostly calculation" not in out, out
+            assert code == 0 and "ARITHMETIC" not in out and "mostly calculation" not in out and "ADVISORY" not in out, out
+            # lea-12: measured held-out with 1 advisory type (missed planted defect or false-blocked control) and all 5
+            # failing: ready-check passes calibration with loud WARN naming advisory type(s), never FAIL uncalibrated;
+            # concrete page DEMONSTRATED findings still FAIL as normal.
+            ts.record_calibration("astra", {"held-07.html": (False, ["MISS"])}, split="held-out")
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert code == 0 and "WARN reader ADVISORY for wrong" in out and "reader uncalibrated" not in out, out
+            ts.record_calibration("astra", {"held-07.html": (True, []), "held-06.html": (False, ["MISS"])}, split="held-out")
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert code == 0 and "WARN reader ADVISORY for decoding" in out and "reader uncalibrated" not in out, out
+            ts.record_calibration("astra", {f: (False, ["MISS"]) for f in held_files}, split="held-out")
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert code == 0 and "WARN reader ADVISORY for unsupported_given, shortcut, decoding, wrong, giveaway" in out and "No type is calibrated" in out, out
+            write_text(ts_report, round_(fp(), 1, "ARITHMETIC Q1: no\n" + comp(kh, 0)))
+            code, out = run("ready-check", "pfn", "--date", "2026-11-12")
+            assert code == 1 and "1 blocking objection(s), 0 overruled" in out and "WARN reader ADVISORY" in out, out
+            ts.record_calibration("astra", {f: (True, []) for f in held_files}, split="held-out")
+            write_text(ts_report, round_(fp(), 0, "ARITHMETIC Q1: no\n" + comp(kh, 0)))
             write_text(ts_report, round_(fp(), 0, "ARITHMETIC Q1: yes a 40th root, a logit, two linear equations\n" + comp(kh, 0)))
             code, out = run("ready-check", "pfn", "--date", "2026-11-12")
             assert code == 1 and "answering 1 question(s) is mostly calculation" in out and "a 40th root" in out, out
@@ -4204,6 +5386,51 @@ def selftest_gate(p: argparse.ArgumentParser) -> None:
             write_text(pd_ / "page" / "piano.html", "<div id='app'></div><script>var t = '<textarea data-q=\"x\">';</script>")
             code, out = run("ready-check", "piano", "--date", "2026-11-12")
             assert code == 0 and "the independent reader cannot read them" in out, out
+            # A practical page whose static boxes are all live recollection/roleplay/retake/log boxes owes no blind solver.
+            write_text(pd_ / "page" / "piano.html",
+                       '<div class="box q"><textarea data-q="take1" data-kind="retake"></textarea></div>')
+            code, out = run("ready-check", "piano", "--date", "2026-11-12")
+            assert code == 0 and "live practical recollection/roleplay/retake/log boxes" in out, out
+            # lea-14: per-session "page" in meta.json beats a newer .html in page/, --page overrides it, and the
+            # fallback scan ignores prep/ and held/ subdirectories.
+            run("topic", "new", "sn", "--type", "concept", "--goal", "g")
+            run("topic", "next", "sn", "--date", "2026-11-12", "--minutes", "45", "--task", "s3")
+            run("review", "add", "--topic", "sn", "--prompt", "p", "--criterion", "c", at=dt.datetime(2026, 11, 8, 20))
+            sn_rid = read_jsonl(st.reviews_path)[-1]["id"]
+            snd = st.topics_dir / "sn"
+            write_text(snd / "prep" / "2026-11-12.tutor-only.md",
+                       f"# key\nReviews: {sn_rid}\n## Plan\n- x\n## Glossary\n- t\n## Likely mistakes\n- x\n"
+                       "## Exit\nq\n## 10-minute version\nx\n")
+            s3_p = snd / "page" / "s3.html"
+            side_p = snd / "page" / "side-talk.html"
+            write_text(s3_p, f'<div class="box q"><textarea data-q="Review {sn_rid}" data-no-hint></textarea></div>')
+            write_text(side_p, '<div class="box q"><textarea data-q="Q1" data-no-hint></textarea></div>')
+            scratch_p = snd / "prep" / "scratch.html"
+            held_p = snd / "page" / "held" / "old.html"
+            write_text(scratch_p, '<p>scratch</p>')
+            write_text(held_p, '<p>held</p>')
+            t0 = s3_p.stat().st_mtime
+            os.utime(side_p, (t0 + 100, t0 + 100))
+            os.utime(scratch_p, (t0 + 200, t0 + 200))
+            os.utime(held_p, (t0 + 300, t0 + 300))
+            # Fallback ignores prep/ and page/held/ and picks side-talk.html (newest real page).
+            assert find_page(st, "sn", st.topic("sn")) == side_p
+            code, out = run("prep-check", "sn", "2026-11-12")
+            assert code == 1 and f"{sn_rid} is selected but has no answer box" in out, out
+            # Pinning "page": "page/s3.html" via `topic prep --page` fixes prep-check, status and ready-check without --page or --date.
+            run("topic", "prep", "sn", "--status", "blocked", "--note", "binding page", "--page", "page/s3.html")
+            code, out = run("prep-check", "sn")
+            assert code == 0 and "s3.html" in out, out
+            code, out = run("status", "--topic", "sn")
+            assert code == 0 and "prep-check: ok" in out, out
+            code, out = run("ready-check", "sn", "--date", "2026-11-12")
+            assert "s3.html" in out and f"{sn_rid} is selected but has no answer box" not in out, out
+            # Bare filename resolves under page/, and --page still overrides session["page"].
+            run("topic", "prep", "sn", "--status", "blocked", "--note", "bare filename", "--page", "s3.html")
+            sn_meta = st.topic("sn")
+            assert find_page(st, "sn", sn_meta, None, sn_meta["sessions"][0]) == s3_p
+            code, out = run("prep-check", "sn", "2026-11-12", "--page", str(side_p))
+            assert code == 1 and "side-talk.html" in out and f"{sn_rid} is selected but has no answer box" in out, out
             # stamp is retired and says so.
             code, out = run("stamp", "pfn", "--date", "2026-11-12")
             assert code == 0 and "retired" in out, out
@@ -4709,6 +5936,382 @@ def selftest_vocab(p: argparse.ArgumentParser) -> None:
         assert code == 1 and f"FAIL {rid} prompt has no forcing form" in out, out
 
 
+class _FakeAnki:
+    """In-memory stand-in for anki_bridge.py: the failure paths (a crash before or after Anki's write, a note
+    deleted in Anki, a failed removal) are set per call."""
+
+    def __init__(self) -> None:
+        self.notes: dict[str, dict] = {}   # guid -> {note_id, fields, deck, tags, revlog}
+        self.next_id = 1000
+        self.fail: str | None = None       # "before" | "after" | "remove"
+        self.running: list[str] | None = []
+        self.calls: list[dict] = []
+
+    def call(self, cfg: dict, req: dict) -> dict:
+        self.calls.append(req)
+        op = req["op"]
+        if op == "probe":
+            return {"ok": True, "anki_version": "fake", "note_type": True, "deck": True, "notes_total": len(self.notes),
+                    "cards_total": len(self.notes), "tagged_notes": len(self.notes)}
+        if op == "push":
+            if self.fail == "before":
+                return {"ok": False, "error": "selftest: failed before writing"}
+            copy = req["collection"] != cfg["collection"]
+            notes = {k: dict(v) for k, v in self.notes.items()} if copy else self.notes
+            out = []
+            for it in req["items"]:
+                n = notes.get(it["guid"])
+                if n:
+                    out.append({"key": it["key"], "action": "adopted", "note_id": n["note_id"], "verified": True,
+                                "card_id": n["note_id"] + 1, "deck": n["deck"],
+                                "fields_differ": sorted(k for k in it["fields"] if n["fields"].get(k) != it["fields"][k])})
+                    continue
+                self.next_id += 10
+                notes[it["guid"]] = {"note_id": self.next_id, "fields": dict(it["fields"]), "deck": req["deck"],
+                                     "tags": it["tags"], "revlog": []}
+                out.append({"key": it["key"], "action": "added", "note_id": self.next_id, "verified": True,
+                            "card_id": self.next_id + 1, "deck": req["deck"]})
+            if self.fail == "after" and not copy:
+                return {"ok": False, "error": "selftest: crashed after Anki's write"}
+            return {"ok": True, "results": out}
+        if op == "pull":
+            items = {}
+            for it in req["items"]:
+                n = self.notes.get(it["guid"])
+                items[it["key"]] = None if n is None else {
+                    "note_id": n["note_id"], "guid": it["guid"], "fields": n["fields"], "tags": n["tags"],
+                    "cards": [{"card_id": n["note_id"] + 1, "deck": n["deck"], "type": 2, "queue": 2, "interval": 3,
+                               "reps": len(n["revlog"]), "lapses": sum(1 for e in n["revlog"] if e[1] == 1 and e[2] == 1),
+                               "due_date": None, "difficulty": None, "stability": None, "revlog": n["revlog"]}]}
+            asked = {it["guid"] for it in req["items"]}
+            return {"ok": True, "items": items, "orphans": [{"note_id": n["note_id"], "guid": g, "LearnId": n["fields"]["LearnId"]}
+                                                           for g, n in self.notes.items() if g not in asked]}
+        if op == "remove":
+            if self.fail == "remove":
+                return {"ok": False, "error": "selftest: removal failed"}
+            assert "note_ids" not in req and req.get("note_type"), req  # the bridge refuses bare note ids
+            copy = req["collection"] != cfg["collection"]
+            # As the bridge: the whole batch is checked first; the note at each id must carry its guid and LearnId.
+            wrong = [it["key"] for it in req["items"] if it["guid"] in self.notes and (
+                self.notes[it["guid"]]["note_id"] != it["note_id"]
+                or self.notes[it["guid"]]["fields"].get("LearnId") != it["key"])]
+            if wrong:
+                return {"ok": False, "error": f"remove refused, nothing was removed: {wrong} do not match their note"}
+            snaps, removed, gone = {}, [], []
+            for it in req["items"]:
+                n = self.notes.get(it["guid"])
+                if n is None:
+                    gone.append(it["note_id"])
+                    continue
+                snaps[str(n["note_id"])] = {"note_id": n["note_id"], "guid": it["guid"], "fields": n["fields"],
+                                            "cards": [{"revlog": n["revlog"]}]}
+                removed.append(n["note_id"])
+                if not copy:
+                    del self.notes[it["guid"]]
+            return {"ok": True, "removed": removed, "missing_before": gone, "still_there": [], "snapshots": snaps,
+                    "identity": {}}
+        return {"ok": False, "error": f"fake: no op {op}"}
+
+
+def selftest_anki(p: argparse.ArgumentParser) -> None:
+    """Anki handoff (owner, 2026-12-19): opt-in per topic; a word item leaves the tutor queue only after Anki's write
+    is verified; a retry adopts a note already written; failures change nothing; history comes back as hard words;
+    an ordinary topic behaves as before. The bridge itself is tested on a real temporary collection by
+    selftest_anki_live."""
+    fake = _FakeAnki()
+    saved = dict(ANKI_HOOKS)
+    ANKI_HOOKS.update(call=fake.call, running=lambda cfg: fake.running)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            st = State(Path(tmp))
+            now = dt.datetime(2026, 12, 19, 9, 0)
+            run = lambda *a: _capture(st, p, now, *a)
+            rows = lambda: {r["id"]: r for r in read_jsonl(st.reviews_path)}
+            run("init")
+            coll = Path(tmp) / "profile" / "collection.anki2"
+            coll.parent.mkdir()
+            coll.write_bytes(b"selftest")
+            for slug in ("plain", "nl"):
+                run("topic", "new", slug, "--type", "practical", "--goal", "g")
+            word = lambda topic, prompt, target, *extra: run("review", "add", "--topic", topic, "--kind", "vocab",
+                                                             "--prompt", prompt, "--criterion", "c", "--target", target,
+                                                             *extra)
+
+            # An ordinary topic: no answer needed, nothing about Anki anywhere.
+            code, out = word("plain", "Hoe zeg je 'leak'?", "lek")
+            assert code == 0 and "anki" not in out.lower(), out
+            assert run("review", "add", "--topic", "plain", "--prompt", "Zeg een zin.", "--criterion", "c",
+                       "--answer", "x")[0] != 0  # a card is for words only
+            _, out = run("status", "--topic", "plain")
+            assert "anki" not in out.lower(), out
+            assert anki_findings(st, "plain", now.date()) == []
+
+            # Opt-in: own deck, an existing collection.
+            assert "own deck" in run("anki", "enable", "nl", "--deck", "Default", "--collection", str(coll))[1]
+            assert "no Anki collection" in run("anki", "enable", "nl", "--deck", "NL::W", "--collection",
+                                               str(coll) + "x")[1]
+            assert run("anki", "enable", "nl", "--deck", "NL::W", "--collection", str(coll))[0] == 0
+            assert anki_topic(st, "nl")["deck"] == "NL::W" and anki_topic(st, "plain") is None
+
+            # A word of an Anki topic needs its learner-facing answer (or the tutor keeps it).
+            n = len(rows())
+            code, out = word("nl", "Hoe zeg je 'district'?", "wijk")
+            assert code != 0 and "--answer" in out and len(rows()) == n, out
+            code, out = word("nl", "Vul in: 'Ik kan er niet ___.' (get past)", "langs", "--tutor-only", "a pattern")
+            kept = out.split()[0]
+            assert code == 0 and rows()[kept]["tutor_only"] == "a pattern" and not anki_pending(list(rows().values()), "nl")
+
+            # Anki open: the item is added, stays in the tutor queue, and waits.
+            fake.running = ["anki (pid 1)"]
+            code, out = word("nl", "Hoe zeg je 'district'?", "wijk", "--answer", "de wijk", "--extra", "de wijken")
+            rid = out.split()[0]
+            assert code == 0 and "not handed over yet" in out and "Anki is open" in out, out
+            assert rows()[rid]["status"] == "active" and rows()[rid]["card"]["back"] == "de wijk" and not fake.notes
+            assert any("wait for the Anki handoff" in m for _, m in anki_findings(st, "nl", now.date()))
+            _, out = run("status", "--topic", "nl")
+            assert "1 wait for the handoff" in out, out
+            fake.running = None  # the process list cannot be read: nothing is opened either
+            code, out = run("anki", "push", "nl")
+            assert code != 0 and "cannot read the process list" in out and not fake.notes, out
+            fake.running = []
+
+            # Dry run: on a copy, nothing changes.
+            before = st.reviews_path.read_text(encoding="utf-8")
+            code, out = run("anki", "push", "nl", "--dry-run")
+            assert code == 0 and "1 added" in out and fake.calls[-1]["collection"] != str(coll) and not fake.notes, out
+            assert st.reviews_path.read_text(encoding="utf-8") == before
+
+            # A failure before Anki's write: nothing changes, the item stays in the tutor queue.
+            fake.fail = "before"
+            code, out = run("anki", "push", "nl")
+            assert code != 0 and "Nothing was marked" in out and rows()[rid]["status"] == "active" and not fake.notes
+            # A crash after Anki's write: the note exists, the item is still active; the retry adopts it, never adds twice.
+            fake.fail = "after"
+            code, out = run("anki", "push", "nl")
+            assert code != 0 and len(fake.notes) == 1 and rows()[rid]["status"] == "active", out
+            fake.fail = None
+            code, out = run("anki", "push", "nl")
+            r = rows()[rid]
+            assert code == 0 and "1 handed over" in out and len(fake.notes) == 1, out
+            assert r["status"] == "anki" and r["due"] is None and r["anki"]["action"] == "adopted" \
+                and r["anki"]["before"]["status"] == "active" and r["anki"]["note_id"] == fake.notes[anki_guid("nl", rid)]["note_id"]
+            assert fake.notes[anki_guid("nl", rid)]["fields"] == {"Front": "Hoe zeg je 'district'?", "Back": "de wijk",
+                                                                  "Extra": "de wijken", "LearnId": f"nl-{rid}"}
+            assert len(list(Path(anki_topic(st, "nl")["backup_dir"]).glob("*-before-push-collection.anki2"))) == 3
+            code, out = run("anki", "push", "nl")
+            assert code == 0 and "nothing to hand over" in out and len(fake.notes) == 1
+
+            # Out of the tutor queue: not listed, not graded, not on a page.
+            _, out = run("review", "list", "--topic", "nl")
+            assert rid not in out, out
+            for argv in (("review", "result", rid, "good"), ("review", "defer", rid),
+                         ("review", "edit", rid, "--prompt", "x"), ("review", "ungraded", rid, "--why", "x y")):
+                code, out = run(*argv)
+                assert code != 0 and "scheduled in Anki" in out, (argv, out)
+            run("topic", "next", "nl", "--date", "2026-12-19", "--minutes", "30", "--task", "t")
+            (st.topics_dir / "nl" / "prep").mkdir(exist_ok=True)
+            (st.topics_dir / "nl" / "prep" / "2026-12-19.tutor-only.md").write_text(f"Reviews: {rid}\n", encoding="utf-8")
+            (st.topics_dir / "nl" / "page.html").write_text(f'<textarea data-q="Review {rid}"></textarea>', encoding="utf-8")
+            _, out = run("prep-check", "nl", "2026-12-19")
+            assert f"{rid} is in the Reviews line but is scheduled in Anki" in out and "never pulled" in out, out
+            (st.topics_dir / "nl" / "prep" / "2026-12-19.tutor-only.md").write_text("Reviews: none\n", encoding="utf-8")
+            _, out = run("prep-check", "nl", "2026-12-19")
+            assert f"{rid} has an answer box but is scheduled in Anki" in out, out
+
+            # History: two Again presses in the window make a hard word, shown at prep and in status.
+            day = lambda d: int(dt.datetime(2026, 12, d, 12).timestamp())
+            fake.notes[anki_guid("nl", rid)]["revlog"] = [[day(15), 1, 0, 0], [day(15), 3, 0, 1], [day(17), 1, 1, 0]]
+            code, out = run("anki", "pull", "nl")
+            assert code == 0 and "hard: wijk" in out and "2x Again" in out, out
+            cache = anki_cache(st, "nl")
+            assert cache["items"][rid]["exists"] and cache["items"][rid]["revlog"][0][0] == "2026-12-15"
+            _, out = run("prep-check", "nl", "2026-12-19")
+            assert "hard words from Anki" in out and "wijk" in out and "never pulled" not in out, out
+            _, out = run("status", "--topic", "nl")
+            assert "hard words for a fresh context: wijk" in out, out
+            cache["date"] = "2026-12-01"
+            write_json(st.topics_dir / "nl" / ANKI_HISTORY, cache)
+            assert any("18 days old" in m for _, m in anki_findings(st, "nl", now.date()))
+            # A note deleted in Anki is reported, never silently lost.
+            del fake.notes[anki_guid("nl", rid)]
+            fake.notes["stray"] = {"note_id": 5, "fields": {"LearnId": "nl-r999"}, "deck": "NL::W", "tags": [], "revlog": []}
+            run("anki", "pull", "nl")
+            found = anki_findings(st, "nl", now.date())
+            assert any("the Anki note is gone" in m for _, m in found) and any("nl-r999" in m for _, m in found), found
+            del fake.notes["stray"]
+
+            # Rollback: back to the tutor queue with its old date, kept with the tutor; an explicit push re-adopts.
+            assert "bring them back first" in run("anki", "disable", "nl")[1]
+            code, out = run("anki", "unlink", "nl", rid, "--why", "note deleted in Anki")
+            r = rows()[rid]
+            assert code == 0 and r["status"] == "active" and r["due"] == "2026-12-22", r  # its date before the handoff
+            assert "anki" not in r and r["tutor_only"].startswith("unlinked") and r["anki_log"][-1]["event"] == "unlinked"
+            assert not anki_pending(list(rows().values()), "nl")
+            code, out = run("anki", "push", "nl", "--ids", rid)
+            r = rows()[rid]
+            assert code == 0 and r["status"] == "anki" and "tutor_only" not in r \
+                and r["anki_log"][-1].get("tutor_only_cleared"), (out, r)
+            fake.notes[anki_guid("nl", rid)]["revlog"] = [[day(18), 1, 0, 0]]
+            fake.fail = "remove"
+            code, out = run("anki", "unlink", "nl", "--all", "--remove-notes", "--why", "rollback test")
+            assert code != 0 and rows()[rid]["status"] == "anki" and fake.notes, out
+            fake.fail = None
+            code, out = run("anki", "unlink", "nl", "--all", "--remove-notes", "--why", "rollback test")
+            r = rows()[rid]
+            assert code == 0 and not fake.notes and r["status"] == "active" \
+                and r["anki_log"][-1]["anki_revlog"] == [["2026-12-18", 1, 0, 0]], (out, r)
+            assert run("anki", "disable", "nl")[0] == 0 and anki_topic(st, "nl") is None
+
+            # Seed: all or nothing, compare before write, splits, idempotent.
+            run("anki", "enable", "nl", "--deck", "NL::W", "--collection", str(coll))
+            old = run("review", "add", "--topic", "plain", "--kind", "vocab", "--prompt", "Vul in: ___ ___ (x)",
+                      "--criterion", "c", "--target", "a")[1].split()[0]
+            rws = read_jsonl(st.reviews_path)
+            for x in rws:
+                if x["id"] == old:
+                    x.update(topic="nl", target="verhuizen, neerzetten")  # a legacy combined item
+            write_jsonl(st.reviews_path, rws)
+            code, out = word("nl", "Hoe heet de ruimte met de trap?", "trappenhuis", "--no-push", "--tutor-only", "later")
+            stair = out.split()[0]
+            seed = {"topic": "nl", "cards": [
+                {"id": stair, "target": "trappenhuis", "front": "Hoe heet de ruimte met de trap in een flat?",
+                 "back": "het trappenhuis"},
+                {"split": old, "target": "verhuizen", "front": "Vul in: 'Ik ga ___.' (move house)", "back": "verhuizen",
+                 "criterion": "verhuizen"},
+                {"split": old, "target": "neerzetten", "front": "Vul in: 'Kun je hem hier ___?' (put down)",
+                 "back": "neerzetten", "criterion": "neerzetten"}]}
+            path = Path(tmp) / "seed.json"
+            bad = {**seed, "cards": [{**seed["cards"][0], "target": "trap"}] + seed["cards"][1:]}
+            write_json(path, bad)
+            before = st.reviews_path.read_text(encoding="utf-8")
+            code, out = run("anki", "seed", "nl", "--file", str(path))
+            assert code != 0 and "compare before writing" in out and st.reviews_path.read_text(encoding="utf-8") == before
+            write_json(path, {**seed, "cards": seed["cards"][:2] + [{**seed["cards"][2], "front": "Zet hem hier neer (put)"}]})
+            code, out = run("anki", "seed", "nl", "--file", str(path))
+            assert code != 0 and "split form" in out and st.reviews_path.read_text(encoding="utf-8") == before, out
+            write_json(path, seed)
+            code, out = run("anki", "seed", "nl", "--file", str(path), "--dry-run")
+            assert code == 0 and "4 change(s)" in out and st.reviews_path.read_text(encoding="utf-8") == before, out
+            code, out = run("anki", "seed", "nl", "--file", str(path))
+            parts = [x for x in rows().values() if x.get("supersedes") == old]
+            assert code == 0 and rows()[old]["status"] == "superseded" and len(parts) == 2 \
+                and {x["target"] for x in parts} == {"verhuizen", "neerzetten"} and all(x["state"] == "new" for x in parts)
+            assert rows()[stair]["card"]["back"] == "het trappenhuis" and rows()[old]["history"] == []
+            code, out = run("anki", "seed", "nl", "--file", str(path))
+            assert code == 0 and "0 change(s)" in out and len([x for x in rows().values() if x.get("supersedes") == old]) == 2, out
+            code, out = run("anki", "push", "nl")
+            assert code == 0 and "2 handed over" in out and rows()[stair]["status"] == "active", out  # tutor-only stays
+
+            # Card checks: tutor text, length, an answer without its word.
+            row = {"id": "r900", "kind": "vocab", "target": "lek", "prompt": "Vul in: 'een ___' (a leak)"}
+            assert card_problems({**row, "card": {"back": "het lek"}}) == []
+            assert any("tutor-side" in m for m in card_problems({**row, "card": {"back": "het lek", "extra": "ask once"}}))
+            assert any("characters" in m for m in card_problems({**row, "card": {"back": "het lek " + "x" * 200}}))
+            assert any("does not contain" in m for m in card_problems({**row, "card": {"back": "de lekkage"}}))
+            assert any("contains its target" in m for m in card_problems({**row, "card": {"front": "lek (a leak) ___",
+                                                                                           "back": "lek"}}))
+        # The process list: Anki itself, or a Python of the Anki install; not other Pythons, not this process.
+        root = Path("Z:/A/AnkiProgramFiles")
+        assert anki_processes(["1|anki|Z:/A/AnkiProgramFiles/anki.exe", "2|pythonw|Z:/A/AnkiProgramFiles/.venv/Scripts/pythonw.exe",
+                               "3|python|Z:/Python312/python.exe", f"{os.getpid()}|anki|", "END"], root) == [
+            "anki (pid 1) Z:/A/AnkiProgramFiles/anki.exe", "pythonw (pid 2) Z:/A/AnkiProgramFiles/.venv/Scripts/pythonw.exe"]
+    finally:
+        ANKI_HOOKS.clear()
+        ANKI_HOOKS.update(saved)
+
+
+def selftest_anki_live(p: argparse.ArgumentParser) -> None:
+    """The bridge on a real, temporary Anki collection (skipped when Anki's Python is not installed): push, a repeat
+    push, a crash after Anki's write (adopted, not duplicated), the collection held open (refused, nothing changed),
+    review history and removal. Never touches a profile: the collection is created in a temp folder marked for the
+    selftest, and only such a folder lets the bridge's test ops run."""
+    py = Path(os.environ.get("LEARN_ANKI_PYTHON") or ANKI_DEFAULT_PYTHON)
+    if not py.is_file():
+        print(f"anki live selftest skipped: no Anki Python at {py} (set LEARN_ANKI_PYTHON)")
+        return
+    saved = dict(ANKI_HOOKS)
+    ANKI_HOOKS["running"] = lambda cfg: []  # the app check is tested above; an open Anki must not fail the selftest
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            st = State(Path(tmp) / "home")
+            now = dt.datetime.now().replace(microsecond=0)
+            run = lambda *a: _capture(st, p, now, *a)
+            prof = Path(tmp) / "profile"
+            prof.mkdir()
+            (prof / "LEARN-ANKI-SELFTEST").write_text("selftest\n", encoding="utf-8")
+            coll = prof / "collection.anki2"
+            cfg = {"python": str(py), "collection": str(coll)}
+            bridge = lambda **req: _anki_call(cfg, req)
+            try:
+                assert not bridge(op="probe", collection=str(coll), note_type="n", deck="d", tag="t")["ok"]  # never created
+            except PermissionError:
+                print(f"anki live selftest skipped: {py} blocked by sandbox")
+                return
+            assert bridge(op="test-create", collection=str(coll))["ok"]
+            run("init")
+            run("topic", "new", "nl", "--type", "practical", "--goal", "g")
+            assert run("anki", "enable", "nl", "--deck", "NL::Woorden", "--collection", str(coll), "--python", str(py))[0] == 0
+            add = lambda prompt, target, answer, *x: run("review", "add", "--topic", "nl", "--kind", "vocab", "--prompt",
+                                                         prompt, "--criterion", "c", "--target", target, "--answer",
+                                                         answer, "--no-push", *x)[1].split()[0]
+            a = add("Hoe zeg je 'district'?", "wijk", "de wijk", "--extra", "de wijken")
+            b = add("Vul in: 'Er zit een ___ in het dak.' (a leak)", "lek", "lek & lekkage")
+            probe = lambda: bridge(op="probe", collection=str(coll), note_type=ANKI_NOTE_TYPE, deck="NL::Woorden",
+                                   tag="learn::nl")
+            code, out = run("anki", "push", "nl", "--dry-run")
+            assert code == 0 and "2 added" in out and probe()["notes_total"] == 0, out
+            code, out = run("anki", "push", "nl")
+            assert code == 0 and "2 handed over" in out and probe()["tagged_notes"] == 2, out
+            assert run("anki", "push", "nl")[1].strip().endswith("nothing to hand over") and probe()["notes_total"] == 2
+            # A crash after Anki's write: the note is in the collection, the item is not marked; the retry adopts it.
+            c = add("Hoe zeg je 'thief'?", "dief", "de dief")
+            item = {"key": anki_key("nl", c), "guid": anki_guid("nl", c), "tags": ["learn", "learn::nl"],
+                    "fields": anki_fields("nl", next(r for r in read_jsonl(st.reviews_path) if r["id"] == c))}
+            assert bridge(op="push", collection=str(coll), note_type=ANKI_NOTE_TYPE, deck="NL::Woorden", items=[item])["ok"]
+            code, out = run("anki", "push", "nl")
+            r = next(r for r in read_jsonl(st.reviews_path) if r["id"] == c)
+            assert code == 0 and r["anki"]["action"] == "adopted" and probe()["notes_total"] == 3, out
+            # The collection held open by another process (as the app holds it): refused, nothing marked.
+            d = add("Hoe zeg je 'cause'?", "oorzaak", "de oorzaak")
+            hold = subprocess.Popen([str(py), "-I", "-c", "import sys; from anki.collection import Collection; "
+                                     "col = Collection(sys.argv[1]); print('open', flush=True); sys.stdin.read(); col.close()",
+                                     str(coll)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            try:
+                assert hold.stdout.readline().strip() == "open"
+                code, out = run("anki", "push", "nl")
+                r = next(r for r in read_jsonl(st.reviews_path) if r["id"] == d)
+                assert code != 0 and ("Anki already open" in out or "Anki may be open" in out) and r["status"] == "active", out
+            finally:
+                hold.communicate("", timeout=60)
+            assert run("anki", "push", "nl")[0] == 0 and probe()["notes_total"] == 4
+            # The card is HTML-escaped on the way in; the review log comes back as hard words.
+            assert bridge(op="test-answer", collection=str(coll), guid=anki_guid("nl", a), rating=1, times=2)["ok"]
+            code, out = run("anki", "pull", "nl")
+            cache = anki_cache(st, "nl")
+            assert code == 0 and "hard: wijk" in out and cache["items"][a]["reps"] == 2, out
+            pulled = bridge(op="pull", collection=str(coll), tag="learn::nl",
+                            items=[{"key": anki_key("nl", b), "guid": anki_guid("nl", b)}])
+            assert pulled["items"][anki_key("nl", b)]["fields"]["Back"] == "lek &amp; lekkage"
+            # Rollback removes the notes through the API, after copying their logs onto the items.
+            code, out = run("anki", "unlink", "nl", a, "--remove-notes", "--why", "selftest rollback")
+            r = next(r for r in read_jsonl(st.reviews_path) if r["id"] == a)
+            assert code == 0 and probe()["notes_total"] == 3 and r["status"] == "active" \
+                and len(r["anki_log"][-1]["anki_revlog"]) == 2, out
+            # Identity (2026-12-19): a bare note id is refused, and a stale id (another note's) removes nothing.
+            ids = {r["id"]: r["anki"]["note_id"] for r in read_jsonl(st.reviews_path) if handed(r)}
+            assert not bridge(op="remove", collection=str(coll), note_ids=[ids[c]])["ok"]
+            res = bridge(op="remove", collection=str(coll), note_type=ANKI_NOTE_TYPE,
+                         items=[{"key": anki_key("nl", b), "guid": anki_guid("nl", b), "note_id": ids[c]}])
+            assert not res["ok"] and "stale note id" in res["error"] and probe()["notes_total"] == 3, res
+            pulled = bridge(op="pull", collection=str(coll), tag="learn::nl",
+                            items=[{"key": anki_key("nl", b), "guid": anki_guid("nl", b), "note_id": ids[c]}])
+            assert pulled["items"][anki_key("nl", b)]["note_id"] == ids[b], pulled  # rediscovered, not c's history
+            assert bridge(op="test-create", collection=str(Path(tmp) / "elsewhere.anki2"))["ok"] is False
+    finally:
+        ANKI_HOOKS.clear()
+        ANKI_HOOKS.update(saved)
+
+
 def selftest_formats(p: argparse.ArgumentParser) -> None:
     """Dutch format rotation, images and translation share in prep-check (owner, 2026-11-10, f065)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -4977,7 +6580,7 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("slug", nargs="?"); x.add_argument("--date"); x.add_argument("--page"); x.add_argument("--baseline")
     for name in ("prep-check", "ready-check"):
         x = sub.add_parser(name); x.add_argument("slug"); x.add_argument("date", nargs="?")
-        x.add_argument("--date", dest="date_opt"); x.add_argument("--page", help="the study page (default: meta page, else newest .html)")
+        x.add_argument("--date", dest="date_opt"); x.add_argument("--page", help="the study page (default: session or meta page, else newest .html)")
         x.add_argument("--run-date", help="the day the session actually runs (start of a session: today); the review "
                        "selection is checked against the queue on that day (default: the booked date)")
 
@@ -4998,9 +6601,11 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--minutes", type=int, required=True); x.add_argument("--task", required=True)
     x.add_argument("--slot", choices=("morning", "evening"))
     x.add_argument("--at", help="pin a one-off start time HH:MM, outside the slots")
+    x.add_argument("--page", help="bind this session to a specific study page path or filename")
     x = t.add_parser("prep"); x.add_argument("slug"); x.add_argument("--status", choices=("ready", "blocked"), required=True); x.add_argument("--note")
     x.add_argument("--date", help="which booked session (default: the earliest)"); x.add_argument("--slot", choices=("morning", "evening"))
-    x.add_argument("--override", help="mark ready although ready-check fails; recorded on the session")
+    x.add_argument("--page", help="bind or update this session's study page path or filename")
+    x.add_argument("--override", help="mark ready when only gate-side calibration/runner blocks remain; recorded on the session")
     x = t.add_parser("set"); x.add_argument("slug"); x.add_argument("--status", choices=("active", "paused", "done"), required=True)
     t.add_parser("list")
 
@@ -5016,6 +6621,14 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--allow-soon", metavar="WHY", help=f"permit a first due date sooner than {MIN_GAP_DAYS} days (recorded)")
     x.add_argument("--supersedes", metavar="ID", help="this item is a part of a superseded combined item (fresh "
                    "schedule; nothing is copied from it)")
+    card_args = lambda x: (
+        x.add_argument("--answer", help="vocab: the learner-facing answer of its Anki card (the word with its article); "
+                       "required for a word of an Anki topic, unless --tutor-only"),
+        x.add_argument("--front", help="the card's cue when it differs from --prompt"),
+        x.add_argument("--extra", help="a short learner-facing note on the back (plural, forms, accepted variants)"),
+        x.add_argument("--tutor-only", metavar="WHY", help="keep this word item with the tutor (not handed to Anki)"))
+    card_args(x)
+    x.add_argument("--no-push", action="store_true", help="Anki topic: do not try the handoff now (anki push later)")
     x = r.add_parser("result"); x.add_argument("id"); x.add_argument("outcome", choices=(*GRADES, *GRADE_ALIASES)); x.add_argument("--note")
     x.add_argument("--retry", action="store_true",
                    help="a repair attempt after today's graded miss and reteaching: history only, schedule unchanged")
@@ -5039,6 +6652,33 @@ def build_parser() -> argparse.ArgumentParser:
                      "unchanged (old text kept)")
     x.add_argument("id"); x.add_argument("--prompt"); x.add_argument("--criterion")
     x.add_argument("--target", help="the one word a vocab item is after; a graded item keeps its word")
+    card_args(x)
+
+    a = sub.add_parser("anki", help="opt-in per topic: word items go to an Anki deck (see references/anki.md)")
+    a = a.add_subparsers(dest="action", required=True)
+    x = a.add_parser("enable", help="opt the topic in: its collection and deck, in $LEARN_HOME/anki.json")
+    x.add_argument("slug"); x.add_argument("--deck", required=True); x.add_argument("--collection")
+    x.add_argument("--python", help="Anki's own Python (default: the Windows installer's)")
+    x.add_argument("--backup-dir", help="where copies are kept before every write (default $LEARN_HOME/.anki-backups)")
+    x = a.add_parser("disable", help="opt out (refused while items are scheduled in Anki)"); x.add_argument("slug")
+    x = a.add_parser("check", help="config, app closed, a probe of a copy of the collection; changes nothing")
+    x.add_argument("slug")
+    x = a.add_parser("seed", help="give existing word items their cards from a seed file (all or nothing)")
+    x.add_argument("slug"); x.add_argument("--file", help=f"default topics/<slug>/{ANKI_SEED}")
+    x.add_argument("--dry-run", action="store_true")
+    x = a.add_parser("push", help="hand waiting word items to Anki; verified before they leave the tutor queue")
+    x.add_argument("slug"); x.add_argument("--ids", nargs="+", metavar="ID")
+    x.add_argument("--dry-run", action="store_true", help="run the whole push on a copy of the collection")
+    x = a.add_parser("pull", help=f"read the review log from a copy of the collection into topics/<slug>/{ANKI_HISTORY}")
+    x.add_argument("slug")
+    x = a.add_parser("hard", help="the hard words, from the last pull"); x.add_argument("slug")
+    x.add_argument("--days", type=int, default=ANKI_HARD_DAYS); x.add_argument("--top", type=int, default=ANKI_HARD_TOP)
+    x = a.add_parser("list", help="items in Anki and waiting for the handoff"); x.add_argument("slug")
+    x = a.add_parser("unlink", help="bring items back to the tutor queue (rollback); --remove-notes removes their "
+                     "notes from Anki after copying their review logs")
+    x.add_argument("slug"); x.add_argument("ids", nargs="*"); x.add_argument("--all", action="store_true")
+    x.add_argument("--why", required=True); x.add_argument("--remove-notes", action="store_true")
+    x.add_argument("--dry-run", action="store_true")
 
     x = sub.add_parser("plan"); x.add_argument("--days", type=int, default=7); x.add_argument("--now")
     c = sub.add_parser("cal").add_subparsers(dest="action", required=True)
@@ -5098,6 +6738,12 @@ def dispatch(st: State, args, now: dt.datetime) -> None:
         cmd_plan(st, args, dt.datetime.fromisoformat(args.now) if args.now else now)
     elif args.cmd == "cal":
         cmd_cal(st, args)
+    elif args.cmd == "anki":
+        if args.action in ("seed", "push", "unlink"):
+            with reviews_lock(st):
+                cmd_anki(st, args, today)
+        else:
+            cmd_anki(st, args, today)
 
 
 def main() -> None:

@@ -67,14 +67,18 @@ it is booked, in the same agent session:
      item not selected, and (where the ledger head has
      `Review-minutes:`) a selection over that many minutes per 30 minutes of session; `Review-cap-skip:
      <reason>` when the owner asked for more reviews;
-   - the minute-by-minute plan, with the session length in the title `(NN min)`. Core page items fit it at about
-     5 min each; anything more is listed as `EXTRA (held)` and held on the page (owner, 2026-11-11, f069;
-     `prep-check` enforces it: it counts the key's item rows, and for a key with no item table the page's answer
-     boxes outside an "If time" / "EXTRA (held)" `<details>`, Ask boxes excluded). A row that carries only review
-     items counts 3 min (pattern) or 1.5 min (word). **A rerun or a shorter cut of a key** (the owner has less time
-     than the key's minutes) is a `## Run <date> (NN min)` section in the key that lists every card of that run
-     as item rows; `prep-check` then counts those rows against those minutes (owner, 2026-11-15, f112: "you're
-     also packing way too much into 20 minutes": 12 cards in a 20-min cut written as a note with no rows). No time-of-day framing ("tonight"): a session runs whenever the owner starts it (f068);
+   - the minute-by-minute plan, with the session length in the title `(NN min)`. Core page items fit it: key item
+     table rows count 5 min each (3 min for a pattern-only review row, 1.5 min for a word-only review row), and
+     for a key with no item table `prep-check` weights the page's core boxes by activity (`1.5 min` per quick
+     check-in, `2 min` per cold review box, `5 min` per full exercise/exit box; Ask boxes and "If time" /
+     "EXTRA (held)" `<details>` excluded) so frequent 1-minute check-ins (`f169`) do not crowd out exercises.
+     **Bind the session to its exact study page** with `--page <page.html>` on `topic next` or `topic prep`
+     whenever a topic folder holds more than one `.html` file (`prep-check <slug>` and `ready-check <slug>` pick
+     the earliest booked session and its bound `page` automatically). **A rerun or a shorter cut of a key** (the
+     owner has less time than the key's minutes) is a `## Run <date> (NN min)` section in the key that lists
+     every card of that run as item rows; `prep-check` then counts those rows against those minutes (owner,
+     2026-11-15, f112: "you're also packing way too much into 20 minutes": 12 cards in a 20-min cut written as a
+     note with no rows). No time-of-day framing ("tonight"): a session runs whenever the owner starts it (f068);
    - for a topic that keeps a coverage ledger (`topics/<slug>/coverage.md`; `learn.py coverage <slug>` lists it,
      most overdue first): a `Coverage: <ids>` line naming the ledger rows this session does and a `Theme: <id>`
      line equal to the ledger's current theme, from which the session's words, text and task are taken;
@@ -119,13 +123,16 @@ it is booked, in the same agent session:
    - *Known.* What the owner actually did independently on this topic, and its limits, cited from the
      `log.md` entry: an answer they gave unaided, not a page they were shown, a repaired answer or a step the
      tutor supplied. Where nothing is on record, name the prerequisite the page supplies.
-   - *Route.* From the deciding step of the exit answer back to what is known: each step the owner cannot yet
-     take is a part. For each part, name the source passage that teaches it, or mark it as a bridge and say
-     what the source lacks. Then try to remove the weakest part and name the step of the exit answer the owner
-     could no longer take. If no such step exists, the part is cut or merged.
-   - *Order.* A part is introduced where its question arises from the one before: the design in hand fails a
-     requirement, and that failure opens the next part. The page opens with the capability in plain words (the
-     kind of exit task, not its answer).
+   - *Route.* From the deciding step of the exit answer back to what is known: each step or conceptual bridge the
+     owner needs in order to understand *why* the mechanism works (not merely to plug into the exit formula) is a
+     part. For each part, name the source passage that teaches it (with optional `SOURCE-OMIT` for out-of-scope
+     material in that line range), assign the source passage directly (`assigned: <location and focus question>`)
+     when it is already clearer than a paraphrase, or mark it `bridge: <what the source lacks>`. Cut or merge any
+     part that serves neither the exit performance nor a genuine conceptual bridge (never cut opening domain
+     motivation or failure-before-repair setup merely because the exit could be computed mechanically without it).
+   - *Order.* Open the page with the concrete stake in the learner's domain (`STAKE`) and the capability in plain
+     words (not its answer). Introduce each part where the simpler design in hand fails a requirement, so the
+     failure motivates the next piece.
 
    The key records it, and `prep-check` reads it (the passage of every explanation block, the log words, the
    exit box):
@@ -135,6 +142,8 @@ it is booked, in the same agent session:
    - EXIT: <data-q label of the exit item>: <the condition changed against the worked cases>
    - KNOWN: <what the owner did unaided, and its limits> (log.md: "<words copied from that log entry>")
    - SOURCE <block id>[, <block id>]: <file> lines A-B [from "<first words>" to "<words after>"]
+   - SOURCE-OMIT <block id>: <out-of-scope details in lines A-B deliberately omitted from this session>
+   - SOURCE <block id>: assigned: <source file/pages and the focus question the owner reads for>
    - SOURCE <block id>: bridge: <what the source lacks and this block supplies>
    ```
 
@@ -211,22 +220,29 @@ it is booked, in the same agent session:
    - *Round.* `python $S/test_student.py <page> --out <LEARN_HOME>/tutor-reviews/<date>-test-student-<slug>.md
      --learner "<one line from profile.md, no personal details>" [--notes <file: what is revealed during the
      session>] --key <key excerpt>`. The first context gets the page and the learner line only and reads every
-     section and fold. Per box it writes `GIVEN <box>: <value> [stem | page: where | assumed: the other value
-     and its answer]` for each given its answer used; anything not `[stem]` goes into the stem or is overruled.
-     It answers the three questions (`UNSUPPORTED`, `SHORTCUT`, `WEAKEST-PART`) with findings or "none found";
+     section and fold. It checks opening domain motivation (`STAKE: <problem> | none`) and per-block explanation
+     bridges (`TEACHING-GAP <block>: none | <step A -> step B => missing bridge>`), both of which block
+     `ready-check` when missing/unaddressed (`STAKE-OVERRULED` / `GAP-ADDRESSED <block>` only with concrete
+     evidence). Per box it writes `GIVEN <box>: <value> [stem | above: block | page: where | assumed: other value
+     and its answer]`; cold review boxes owe `[stem]`, while check-ins and exercises may use `[above]` from the
+     immediately preceding explanation block (only `[page]` and `[assumed]` block as imported givens). It answers
+     the three questions (`UNSUPPORTED`, `SHORTCUT`, `WEAKEST-PART`) with findings or "none found";
      a finding is `FINDING <KIND> [DEMONSTRATED] <where>: ...` with a `REPLAY:` line, or `[OPINION]`. The script
      has the last word on the type: a demonstration bears on an answer or on the page's numbers, so `TERM`,
      `OTHER` and `WEAKEST-PART` findings are opinions, `UNSUPPORTED`, `SHORTCUT` and `GIVEAWAY` count as
      demonstrated only when they name an answer box, and a finding with no replay a person can carry out is an
-     opinion. Only DEMONSTRATED findings hold the page back; read the opinions, they are where padding, an
-     unexplained step and a part without a question show up. A box whose work is mostly calculation comes back
-     as `ARITHMETIC <box>: yes` and blocks unless the key marks it `CALCULATION-IS-THE-POINT`. The second context gets the page, the first one's answers and the key excerpt and
-     returns CLEAR or BLOCKED per question with a derivation or counterexample.
+     opinion. A box whose work is mostly calculation comes back as `ARITHMETIC <box>: yes` and blocks unless the
+     key marks it `CALCULATION-IS-THE-POINT`. Practical pages whose static boxes are all live performance /
+     recollection / roleplay / retake / log boxes (`data-kind="recollection|roleplay|retake|log"`) and carry no
+     `data-explain` blocks owe no blind-solver round. The second context gets the page, the first one's answers
+     and the key excerpt and returns CLEAR or BLOCKED per question with a derivation or counterexample.
    - *Single reads*, recorded under the last round and outside the cap: `--stem "<box>"` for a reworded stem
      (`STEM-READ`; a stem is never bound unread, f150), `--hints --key <key>` (writes `<page stem>.hints.json`
-     and judges each hint), `--source --key <key>` (each `SOURCE` passage beside its part: `LOST`, answered by putting it back or
-     `LOST-EXPLAINED <block>: <reason>`; `HARDER`, an opinion, answered by following the passage or
-     `HARDER-OVERRULED <block>: <what the extra difficulty buys this owner>`).
+     and judges each hint, including any review box with an explicit `HINTS` block; any `"does not help"` hint
+     blocks the ladder), `--source --key <key>` (each `SOURCE` passage beside its part, respecting `SOURCE-OMIT`:
+     `LOST`, answered by putting it back or `LOST-EXPLAINED <block>: <reason>`; `HARDER`, answered by following
+     the passage or `HARDER-OVERRULED <block>: <what the extra difficulty buys this owner>`—except when **more
+     than half of a page's adapted blocks come back `HARDER: yes`, which fails non-overrulably**).
    - *One revision, then stop.* Cut before you rewrite; never add a sentence so that a reviewer passes. **Three
      reader rounds per page per preparation at most** (owner, 2026-11-16; the reader's verdicts vary between
      runs). After the third: cut the unit, overrule in writing, or take it to the owner in one line. A fix
@@ -265,8 +281,11 @@ it is booked, in the same agent session:
    own page with their verdicts, and one linked line says what this page uses from them. The selected reviews
    are the check on them.
 
-   Fix every FAIL in prep. **Slot time is never spent on tooling.** `--override "<why>"` is recorded on the
-   session and shown by `status`; it is for a gate defect, never for a page defect.
+   Fix every FAIL in prep. **Slot time is never spent on tooling.** `learn.py topic prep --status ready --override
+   "<why>"` mechanically **refuses** `--override` whenever any page-side FAIL remains (missing key/page, review or
+   budget error, `check_page` or rendered layout/script error, missing hints/design, or any unresolved reader,
+   key, hint, source, stake or teaching-gap finding); it permits `--override` only for gate-side blocks (`reader
+   uncalibrated`, or an unavailable external runner/browser).
 **A gate-side FAIL is the tutor's to override, without asking the owner** (owner, 2026-11-16: "you shouldn't
 need my permission next time"). When every remaining FAIL is gate-side (reader uncalibrated, a reviewer or
 script outage) and the page side holds (prep-check, check_page, render_check, factual audit CLEAR, key comparison

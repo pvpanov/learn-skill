@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import mimetypes
 import os
@@ -53,6 +54,28 @@ _LOCK = threading.Lock()
 def doc_id(q: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "-", str(q).lower()).strip("-")
     return s or "q"
+
+
+def page_hash(page: Path) -> str:
+    if not page.exists():
+        return ""
+    return hashlib.sha256(page.read_bytes()).hexdigest()[:16]
+
+
+def page_boxes(page: Path) -> list[str]:
+    """Static textarea[data-q] labels on the page; empty when a script renders data-q dynamically."""
+    if not page.exists():
+        return []
+    html = page.read_text(encoding="utf-8", errors="replace")
+    if re.search(r"(?is)<script\b[^>]*>(?:(?!</script>).)*\bdata-q\b", html):
+        return []
+    no_script = re.sub(r"(?is)<script\b.*?</script>", "", html)
+    out: list[str] = []
+    for m in re.finditer(r"""(?is)<textarea\b[^>]*?\bdata-q\s*=\s*(?:"([^"]+)"|'([^']+)')""", no_script):
+        val = (m.group(1) or m.group(2) or "").strip()
+        if val and val not in out:
+            out.append(val)
+    return out
 
 
 def state_paths(page: Path) -> tuple[Path, Path]:
@@ -223,7 +246,8 @@ def make_handler(page: Path):
             parsed = urlparse(self.path)
             rel = unquote(parsed.path).lstrip("/")
             if parsed.path == "/__tutor/state":
-                self._send_json(HTTPStatus.OK, {"ok": True, "verdicts": verdicts_list(ver_path),
+                self._send_json(HTTPStatus.OK, {"ok": True, "pageHash": page_hash(page), "boxes": page_boxes(page),
+                                                "verdicts": verdicts_list(ver_path),
                                                 "comments": comments_list(sub_path), "hints": hints_state(page)})
                 return
             if parsed.path == "/__tutor/events":
@@ -235,10 +259,13 @@ def make_handler(page: Path):
                 last_sig = None
                 try:
                     for _ in range(900):  # ~6 min per SSE stream, client auto-reconnects
-                        mtime = ver_path.stat().st_mtime_ns if ver_path.exists() else 0
-                        if mtime != last_sig:
-                            last_sig = mtime
-                            msg = json.dumps({"verdicts": verdicts_list(ver_path)}, ensure_ascii=False)
+                        vmtime = ver_path.stat().st_mtime_ns if ver_path.exists() else 0
+                        pmtime = page.stat().st_mtime_ns if page.exists() else 0
+                        sig = (vmtime, pmtime)
+                        if sig != last_sig:
+                            last_sig = sig
+                            msg = json.dumps({"verdicts": verdicts_list(ver_path), "pageHash": page_hash(page)},
+                                             ensure_ascii=False)
                             self.wfile.write(f"data: {msg}\n\n".encode("utf-8"))
                             self.wfile.flush()
                         time.sleep(0.4)
@@ -273,10 +300,25 @@ def make_handler(page: Path):
                 return
             q = str(payload.get("q") or "").strip()
             ans = str(payload.get("answer") or "").strip()
+            kind = str(payload.get("kind") or "answer").strip() or "answer"
             if not q or not ans:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "code": "empty"})
                 return
-            hint = next_prepared_hint(page, q) if str(payload.get("kind") or "") == "hint" else None
+            if kind in ("answer", "hint") and q != "wake-test":
+                boxes = page_boxes(page)
+                if boxes and doc_id(q) not in {doc_id(b) for b in boxes}:
+                    self._send_json(HTTPStatus.OK, {
+                        "ok": False,
+                        "code": "stale_page",
+                        "message": "This question is from an older version of the page. Reload the tab (your drafts are saved).",
+                    })
+                    return
+            if kind == "reveal":
+                rec = append_submission(page, payload, {"exposed": True})
+                print(f"[REVEAL #{rec['seq']} {rec['at']}] {rec['q']}: {rec['answer']}", flush=True)
+                self._send_json(HTTPStatus.OK, {"ok": True, "seq": rec["seq"], "threadId": rec["threadId"]})
+                return
+            hint = next_prepared_hint(page, q) if kind == "hint" else None
             rec = append_submission(page, payload, None if not hint else
                                     {"prepared_hint": hint[0], **({"hints_used_up": True} if hint[2] else {})})
             if hint:  # served at once; the row tells the tutor which hint the owner has seen
@@ -337,14 +379,22 @@ def inbox_items(page: Path, unanswered_only: bool = False) -> list[dict]:
     subs = read_submissions(sub_path)
     vers = read_verdicts_map(ver_path)
     latest_by_q: dict[str, dict] = {}
+    reveal_seq_by_id: dict[str, int] = {}
     for s in subs:
-        latest_by_q[s["q"]] = s
+        if s.get("kind") == "reveal":
+            reveal_seq_by_id.setdefault(doc_id(s.get("q", "")), s["seq"])
+        else:
+            latest_by_q[s["q"]] = s
     out = []
     for s in subs:
+        is_reveal = s.get("kind") == "reveal"
         v = vers.get(doc_id(s["q"]))
-        answered = bool(v and v.get("at", "") >= s.get("at", ""))
-        item = dict(s, has_verdict=answered, current_verdict=v if answered else None,
-                    is_latest=(latest_by_q.get(s["q"], {}).get("seq") == s["seq"]))
+        answered = True if is_reveal else bool(v and v.get("at", "") >= s.get("at", ""))
+        rev_seq = reveal_seq_by_id.get(doc_id(s["q"]))
+        exposed_before = bool(not is_reveal and rev_seq is not None and rev_seq < s["seq"])
+        item = dict(s, has_verdict=answered, current_verdict=v if (answered and not is_reveal) else None,
+                    is_latest=(True if is_reveal else latest_by_q.get(s["q"], {}).get("seq") == s["seq"]),
+                    **({"exposed_before_answer": True} if exposed_before else {}))
         if unanswered_only and (answered or not item["is_latest"]):
             continue
         out.append(item)
@@ -361,8 +411,9 @@ def cmd_inbox(args) -> int:
         print("inbox: empty" if not args.unanswered else "inbox: 0 unanswered submissions")
         return 0
     for it in items:
-        flag = "ANSWERED" if it["has_verdict"] else "PENDING"
-        print(f"#{it['seq']} [{flag}] {it['at']} | {it['q']} ({it['kind']}): {it['answer']}")
+        flag = "LOGGED" if it.get("kind") == "reveal" else ("ANSWERED" if it["has_verdict"] else "PENDING")
+        exp = " [EXPOSED]" if it.get("exposed_before_answer") else ""
+        print(f"#{it['seq']} [{flag}]{exp} {it['at']} | {it['q']} ({it['kind']}): {it['answer']}")
     return 0
 
 
@@ -394,7 +445,10 @@ def selftest() -> int:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         t = Path(tmp)
         page = t / "demo.html"
-        page.write_text('<div class="box q"><p>Stem</p><div class="part"><textarea data-q="Q1"></textarea></div></div>'
+        page.write_text('<div class="box q"><p>Stem</p><div class="part"><textarea data-q="Q1"></textarea></div>'
+                        '<div class="part"><textarea data-q="Q2"></textarea></div>'
+                        '<div class="part"><textarea data-q="Q3"></textarea></div>'
+                        '<div class="part"><textarea data-q="Q9"></textarea></div></div>'
                         '<script src="submit-to-tutor.js"></script>', encoding="utf-8")
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(page))
         port = srv.server_address[1]
@@ -407,7 +461,27 @@ def selftest() -> int:
             js = urllib.request.urlopen(f"{base}/submit-to-tutor.js", timeout=5).read().decode("utf-8")
             assert "/__tutor/submit" in js
             st0 = json.loads(urllib.request.urlopen(f"{base}/__tutor/state", timeout=5).read().decode("utf-8"))
-            assert st0 == {"ok": True, "verdicts": [], "comments": [], "hints": {}}
+            assert st0 == {"ok": True, "pageHash": page_hash(page), "boxes": ["Q1", "Q2", "Q3", "Q9"],
+                           "verdicts": [], "comments": [], "hints": {}}, st0
+            # Obsolete box ID from an older open tab is rejected cleanly as stale_page (f167).
+            stale_req = urllib.request.Request(
+                f"{base}/__tutor/submit",
+                data=json.dumps({"q": "Q_OLD", "answer": "stale", "question": "Old"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            stale_res = json.loads(urllib.request.urlopen(stale_req, timeout=5).read().decode("utf-8"))
+            assert not stale_res["ok"] and stale_res["code"] == "stale_page", stale_res
+            # Progressive-reveal "Show anyway" exposure log does not create an unanswered verdict wait,
+            # and marks a later answer for that box with exposed_before_answer=True (f161).
+            rev_req = urllib.request.Request(
+                f"{base}/__tutor/submit",
+                data=json.dumps({"q": "Q1", "kind": "reveal", "answer": "[revealed before answering]"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            rev_res = json.loads(urllib.request.urlopen(rev_req, timeout=5).read().decode("utf-8"))
+            assert rev_res["ok"] and inbox_items(page, unanswered_only=True) == []
             req = urllib.request.Request(
                 f"{base}/__tutor/submit",
                 data=json.dumps({"q": "Q1", "answer": "42", "question": "Stem"}).encode("utf-8"),
@@ -415,9 +489,9 @@ def selftest() -> int:
                 method="POST",
             )
             res = json.loads(urllib.request.urlopen(req, timeout=5).read().decode("utf-8"))
-            assert res["ok"] and res["seq"] == 1
+            assert res["ok"] and res["seq"] == 2
             pend = inbox_items(page, unanswered_only=True)
-            assert len(pend) == 1 and pend[0]["answer"] == "42"
+            assert len(pend) == 1 and pend[0]["answer"] == "42" and pend[0].get("exposed_before_answer") is True
             time.sleep(0.05)
             write_verdict(page, "Q1", "right", "**Right.** 42 holds.", at_iso="2099-01-01T00:00:00+00:00")
             assert inbox_items(page, unanswered_only=True) == []
